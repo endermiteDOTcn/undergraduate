@@ -1,3 +1,8 @@
+/*
+亮点：很多同学的代码在短时快速输入输入会堆积，而我们采取随时覆盖避免。
+我们使用文件保存了排行榜和难度设置
+*/
+
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -247,7 +252,7 @@ int menuHover;/*当前选取的*/
 int menuNum;/*menu数量，开始游戏，菜单（目前就难度），排行榜， 退出*/
 int menuInput;
 void menuInit() {
-    system("cls");
+    gotoxy(0,0);
     for(index1 = 1; index1 <= menuWidth; index1++) printf("#");
     printf("\n");
     for(index1 = 1; index1 <= 6; index1++) {
@@ -376,6 +381,7 @@ void mainBody() {
             scanf("%d", &settings.difficulty);
             settingFileWrite();
             menuInput = 0;
+            system("cls");
             menuInit();
         } else if(menuInput == 3) {
             system("cls");
@@ -384,11 +390,12 @@ void mainBody() {
             }
             menuInput = 0;
             system("pause");
+            system("cls");
             menuInit();
         } else if(menuInput == 4) {
             exit(0);
         }
-        if(_kbhit) {
+        if(_kbhit) {/*emmm我在交作业后才发现这个有bug。。。但是这个if一直是true，会堵塞到_getch()，代码还能跑。。。*/
             chInput = _getch();
             if(chInput == 0 || chInput == 224) {
                 chInput = _getch();
@@ -488,6 +495,7 @@ void main()
 {
     HideCursor();
     while(1) {
+        system("cls");
         mainBody();
     }
 }

@@ -1,15 +1,41 @@
+<!DOCTYPE html>
 <html>
-    <head><title>Web</title></head>
+    <head>
+        <style>
+
+        </style>
+    </head>
     <body>
-        <ul>
-            <li>aaaaa</li>
-            <li>bbbbb
-                <ul>
-                    <li>11111111</li>
-                    <li>22222222</li>
-                </ul>
-            </li>
-            <li>ccccc</li>
-        </ul>
+        <!--<h1>计算阶乘</h1>
+        <p>整数<input type="text" id="inputArea" class="inputs"/></p>
+        <p>结果<input type="text" id="ansArea" class="inputs"/></p>
+        <button onclick="compute(this)">计算</button>
+        <button onclick="compute(this)">清空</button>
+        <script>
+            function compute(ptr) {
+                if(ptr.innerHTML == '计算') {
+                    let ans = 1;
+                    let valueToCompute = document.getElementsByClassName("inputs")[0].value;
+                    for(let i = 2; i <= valueToCompute; i++) {
+                        ans *= i;
+                    }
+                    document.getElementsByClassName("inputs")[1].value = ans;
+                } else {
+                    for(let i = 0; i < document.getElementsByClassName("inputs").length; i++) {
+                        document.getElementsByClassName("inputs")[i].value = "";
+                    }
+                }
+            }
+        </script>-->
+        <script>
+            let ans = "<p>";
+            for(let i = 1; i <= 9; i ++) {
+                for(let j = 1; j <= i; j ++) {
+                    ans += "*";
+                }
+                ans +="</p><p>";
+            }
+            document.write(ans);
+        </script>
     </body>
 </html>
