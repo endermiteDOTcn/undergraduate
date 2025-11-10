@@ -17,7 +17,10 @@ TODO:
  * 这样我们就能避免debug语句进入生产环境
  * 这是一个很好的习惯
  */
+#define _Decode_DEBUG 0
 #define _Print_DEBUG 0
+#define _Sort_DEBUG 0
+#define _Inner_Sort_DEBUG 0
 
 #include <stdio.h>
 #include <math.h>
@@ -28,6 +31,7 @@ TODO:
 #include <conio.h>/*用于非堵塞输入*/
 #include <stddef.h>/*用于NULL*/
 #include <commdlg.h>/*windows选择文件库*/
+#include <stdbool.h>
 /* 按键常量 */
 #define KEY_UP 72
 #define KEY_DOWN 80
@@ -42,7 +46,7 @@ const int consoleWidth = 50;
 const int loadingRow = 25;
 const int menuLineBegin = 10;
 const int warningRow = 26;
-const char enterKeySplit[2] = "\n";
+const char enterKeySplit[] = "\xFF";
 const char spaceKeySplit[2] = " ";
 /* 上次我们手动写的ascii图画左右的空格, 导致实际上我们define了个寂寞, 所以这次我们用gotoxy打印避免手动输入空格 */
 /* 变量定义 */
@@ -415,6 +419,7 @@ void readData() {
     if(listLen != 0) {
         clearList(&elem);
         free(data);
+        listLen = 0;
     }
     int file_len, i, dataCacheInt[7];
     FILE *file;
@@ -430,9 +435,38 @@ void readData() {
         data = malloc(sizeof(char) * file_len + 1);
         fread(data, 1, file_len, file);
         data[file_len] = '\0';
+        #if _Decode_DEBUG
+        printf("encode: %s\n", data);
+        for (int i = 0; i < 40; i++) {
+            printf("%02X|%02X ", (unsigned char)data[i], token[i % strlen(token)]);
+        }
+        printf("\n");
+        system("pause");
+        #endif
         xxcryptStr(data, token);
         fclose(file);
         dataLine = strtok_r(data, enterKeySplit, &linePtr);
+        #if _Decode_DEBUG
+        printf("decode: %s\n", dataLine);
+        for (int i = 0; i < 40; i++) {
+            printf("%02X ", (unsigned char)data[i]);
+        }
+        printf("\n");
+        system("pause");
+        #endif
+        if(dataLine == NULL) {
+            datasentence = strtok_r(linePtr, spaceKeySplit, &sentencePtr);
+            dataCacheInt[1] = atoi(datasentence);
+            datasentence = strtok_r(NULL, spaceKeySplit, &sentencePtr);
+            timeCache = (time_t)atoi(datasentence);
+            datasentence = strtok_r(NULL, spaceKeySplit, &sentencePtr);
+            locationCache = datasentence;
+            for(i = 4; i <= 7; i++) {
+                datasentence = strtok_r(NULL, spaceKeySplit, &sentencePtr);
+                dataCacheInt[i] = atoi(datasentence);
+            }
+            insertItem(&elem, dataCacheInt[1], timeCache, locationCache, dataCacheInt[4], dataCacheInt[5], dataCacheInt[6], dataCacheInt[7], listLen);
+        }
         while(dataLine != NULL) {
             datasentence = strtok_r(dataLine, spaceKeySplit, &sentencePtr);
             dataCacheInt[1] = atoi(datasentence);
@@ -486,7 +520,10 @@ void saveData() {
         strcat(cache, " ");
         itoa(elemCache->pollutionDegree, itemCache, 10);
         strcat(cache, itemCache);
-        if(i != listLen) strcat(cache, "\n");
+        if(i != listLen) {
+            cache[strlen(cache)] = (char)0xFF;   
+            cache[strlen(cache) + 1] = '\0';
+        }
         if(output == NULL) {
             output = malloc(1);
             output[0] = '\0';
@@ -689,8 +726,8 @@ void printConsole() {
     /*上下arrow key以选择, 然后数字键以操作*/
     centerPrint(consoleHeight - 5, "Use Arrow Key(UP and DOWN) to selcet;", 0);
     centerPrint(consoleHeight - 4, "Use numbers to operate, ESC to back", 0);
-    centerPrint(consoleHeight - 3, "1: Add before item; 2: Add after item;     ", 0);
-    centerPrint(consoleHeight - 2, "3: Delete item;     4: Change data of item.", 0);
+    centerPrint(consoleHeight - 3, "1: Add after item; 2: Delete item;        ", 0);
+    centerPrint(consoleHeight - 2, "3: Sort item;      4: Change data of item.", 0);
 }
 void highlightData(int highlightLine, int highlightID) {
     elemStruct *ptrToHighlight;
@@ -915,6 +952,74 @@ void changeDataInConsole(int changeID, int changeLine) {
     printConsole();
     highlightData(changeLine, changeID);
 }
+void exchangeListItem(elemStruct *item1, elemStruct *item2, bool *isSorted) {
+    //这里的代码只适用于相邻交换.
+    (*isSorted) = false;
+    if(item2->next == NULL){
+        item2->before = item1->before;
+        item2->before->next = item2;
+        item2->next = item1;
+        item1->before = item2;
+        item1->next = NULL;
+        return;
+    }
+    elemStruct *item1before = item1->before;
+    elemStruct *item2next = item2->next;
+    item1before->next = item2;
+    item2next->before = item1;
+    item1->before = item2;
+    item1->next = item2next;
+    item2->before = item1before;
+    item2->next = item1;
+}
+bool compareItemByTime(elemStruct *item1, elemStruct *item2, bool isOldToNew) {//true->need to exchange
+    if(item1->time > item2->time) return isOldToNew;
+    return !isOldToNew;
+}
+bool compareItemByDegree(elemStruct *item1, elemStruct *item2, bool isLowToHigh) {//true->need to exchange
+    if(item1->pollutionDegree > item2->pollutionDegree) return isLowToHigh;
+    return !isLowToHigh;
+}
+void bubbleSortList(elemStruct **head, int sortKind) {
+    //由于我们采取双链表, 所以可以实现快排.使用hoare算法实现快排, 但是由于我们需要在每次交换后均使用updateID(为了判断left是否>right), 时间复杂度平均为n^2logn, 时间复杂度反而比冒泡的n^2高, 于是我们转而使用冒泡排序.
+    bool isSorted = false;
+    #if _Sort_DEBUG
+        int counter = 0;
+    #endif
+    #if _Inner_Sort_DEBUG
+        int counter2 = 0;
+    #endif
+    while(!isSorted) {
+        elemStruct *temp = (*head)->next;
+        isSorted = true;
+        while(temp->next != NULL) {
+            if(sortKind == 1 && compareItemByTime(temp, temp->next, true)) exchangeListItem(temp, temp->next, &isSorted);
+            else if(sortKind == 2 && compareItemByTime(temp, temp->next, false)) exchangeListItem(temp, temp->next, &isSorted);
+            else if(sortKind == 3 && compareItemByDegree(temp, temp->next, true)) exchangeListItem(temp, temp->next, &isSorted);
+            else if(sortKind == 4 && compareItemByDegree(temp, temp->next, false)) exchangeListItem(temp, temp->next, &isSorted);
+            else temp = temp->next;
+            #if _Inner_Sort_DEBUG
+                counter2++;
+                sidePrint(counter2, "", 0);
+                elemStruct *debugTempNode = elem->next;
+                for(int i = 1; i <= listLen; i++) {
+                    printf("%d ", debugTempNode->id);
+                    debugTempNode = debugTempNode->next;
+                }
+                printf("\n");
+                getch();
+            #endif
+        }
+        #if _Sort_DEBUG
+            counter++;
+            clearRow(1, consoleHeight - 2);
+            sidePrint(counter, "sort!", 0);
+            printData();
+            system("pause");
+        #endif
+    }
+    updateID(head);
+}
 void selectingDataOption(int *quitSignal) {
     int chInput;
     int highlightLine = 1, highlightID = 1;/*一个line一个id是为了以后如果要写滚动功能*/
@@ -940,13 +1045,6 @@ void selectingDataOption(int *quitSignal) {
                 }
             }
         } else if(chInput == '1') {
-            insertItem(&elem, 1, 1, "NoData", 0, 0, 0, 0, highlightID - 1);
-            changeDataAPI(highlightID, 2, 1, 1, 1, 1, 1);
-            clearRow(1, consoleHeight - 3);
-            printData();
-            printConsole();
-            highlightData(highlightLine, highlightID);
-        } else if(chInput == '2') {
             insertItem(&elem, 1, 1, "NoData", 0, 0, 0, 0, highlightID++);
             changeDataAPI(highlightID, 2, 1, 1, 1, 1, 1);
             clearRow(1, consoleHeight - 3);
@@ -954,7 +1052,7 @@ void selectingDataOption(int *quitSignal) {
             printData();
             printConsole();
             highlightData(highlightLine, highlightID);
-        } else if(chInput == '3') {
+        } else if(chInput == '2') {
             if(listLen == 1) {
                 centerPrint(consoleHeight - 3, "ONLY 1 item left, cannot delete.", 2);
                 centerPrint(consoleHeight - 2, "Press any key to continue...", 2);
@@ -971,6 +1069,21 @@ void selectingDataOption(int *quitSignal) {
             if(highlightLine != 1) {
                 highlightData(--highlightLine, --highlightID);
             } else  highlightData(highlightLine, highlightID);
+        } else if(chInput == '3') {
+            /*sort item*/
+            clearRow(consoleHeight - 5, consoleHeight - 2);
+            int inputNum;
+            centerPrint(consoleHeight - 5, "Sort by which?", 0);
+            centerPrint(consoleHeight - 4, "1:time, old to new; 2: time, new to old;", 0);
+            centerPrint(consoleHeight - 3, "3:degree, low to high; 4: degree, high to low.", 0);
+            centerPrint(consoleHeight - 2, "Please input Number:", 0);
+            scanf("%d", &inputNum);
+            bubbleSortList(&elem, inputNum);
+            saveData();
+            clearRow(1, consoleHeight - 2);
+            printData();
+            printConsole();
+            highlightData(highlightLine, highlightID);
         } else if(chInput == '4') {
             changeDataInConsole(highlightID, highlightLine);
         }
@@ -1043,6 +1156,7 @@ void SaveDataToBody() {
     centerPrint(menuLineBegin + 1, "Press any key to select file.", 1);
     _getch();
     if(GetSaveFileName(&ofn)) {
+        saveData();
         if(!CopyFile(databaseLocation, fileLocation, FALSE)) {
             err = GetLastError();
             printf("error code:%lu\n", err);
