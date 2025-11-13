@@ -1322,7 +1322,67 @@ void DataPredictionBody() {
     system("cls");
 }
 void overviewBody() {
-    
+    clearRow(1, consoleHeight - 2);
+    unsigned int timeEarliest, timeLatest, pollutionHighestTime, pollutionLowestTime;
+    int pollutionHighest = -1, pollutionLowest = 9999;
+    //time init
+    if(listLen == 1 && elem->next->time == 0) {
+        centerPrint(1, "No Data", 1);
+        _getch();
+        return;
+    }
+    timeEarliest = elem->next->time;
+    timeLatest = elem->next->time;
+    pollutionHighestTime = elem->next->time;
+    pollutionLowestTime = elem->next->time;
+    pollutionHighest = elem->next->pollutionDegree;
+    pollutionLowest = elem->next->pollutionDegree;
+    elemStruct *temp = elem->next;
+    for(int i = 2; i <= listLen; i++) {
+        temp = temp->next;
+        if(timeEarliest > temp->time) {
+            timeEarliest = temp->time;
+        }
+        if(timeLatest < temp->time) {
+            timeLatest = temp->time;
+        }
+        if(pollutionHighest < temp->pollutionDegree) {
+            pollutionHighest = temp->pollutionDegree;
+            pollutionHighestTime = temp->time;
+        }
+        if(pollutionLowest > temp->pollutionDegree) {
+            pollutionLowest = temp->pollutionDegree;
+            pollutionLowestTime = temp->time;
+        }
+    }
+    char outputStrCache[100], timeCache[50], otherStrCache[50];
+    strcpy(outputStrCache, "Record from ");
+    convertIntoNormalTime(timeCache, timeEarliest, 2);
+    strcat(outputStrCache, timeCache);
+    centerPrint(1, outputStrCache, 1);
+    strcpy(outputStrCache, "To ");
+    convertIntoNormalTime(timeCache, timeLatest, 2);
+    strcat(outputStrCache, timeCache);
+    centerPrint(2, outputStrCache, 1);
+    strcpy(outputStrCache, "Highest pollution degree: ");
+    itoa(pollutionHighest, otherStrCache, 10);
+    strcat(outputStrCache, otherStrCache);
+    centerPrint(4, outputStrCache, 2);
+    strcpy(outputStrCache, "At ");
+    convertIntoNormalTime(timeCache, pollutionHighestTime, 2);
+    strcat(outputStrCache, timeCache);
+    centerPrint(5, outputStrCache, 2);
+    strcpy(outputStrCache, "Lowest pollution degree: ");
+    itoa(pollutionLowest, otherStrCache, 10);
+    strcat(outputStrCache, otherStrCache);
+    centerPrint(7, outputStrCache, 1);
+    strcpy(outputStrCache, "At ");
+    convertIntoNormalTime(timeCache, pollutionLowestTime, 2);
+    strcat(outputStrCache, timeCache);
+    centerPrint(8, outputStrCache, 1);
+    centerPrint(10, "Press any key to return", 0);
+    _getch();
+    system("cls");
 }
 void settingsBody() {
     int chInput;
