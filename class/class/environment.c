@@ -1,15 +1,5 @@
 /*
 TODO:
-1. 用户能够操作数据库（增加， 删除）（写在菜单第二项）（已写好接口）
-5. 查询数据（单条件/多条件）（已写好接口）
-6. 排序数据（多条件可选）
-7. 输出统计结果（平均、最大、最小）（可以写在prediction）
-8. 趋势图分析（ASCII图表）
-9. 异常数据检测与报警
-10. 显示监测点地图位置
-12. 预测功能(简单趋势)
-当然， 你有什么其他的想法可以加:D.
-
 已实现创新: 文件加密, 使用Win32 api实现了数据库导入和数据库另存为......
 */
 
@@ -21,6 +11,8 @@ TODO:
 #define _Print_DEBUG 0
 #define _Sort_DEBUG 0
 #define _Inner_Sort_DEBUG 0
+#define _Prediction_DEBUG 0
+#define _Prediction_DEBUG_Detailed 0
 
 #include <stdio.h>
 #include <math.h>
@@ -681,9 +673,7 @@ void menuInit() {
     selectingMenu();
 }
 /*--------------------Main Body-----------------*/
-void overviewBody() {
 
-}
 void convertIntoNormalTime(char *output, time_t timeToConvert, int type) {
     /*type:1-月日,2-完整*/
     struct tm *tm_local;
@@ -1166,7 +1156,173 @@ void SaveDataToBody() {
     }
 }
 void DataPredictionBody() {
-
+    const int step = 5;//总共分为五个实际数据点
+    //插值计算五个数据点
+    unsigned int timeDataSteps[8];
+    long long degreeDataSteps[8];
+    //init
+    for(int i = 1; i <= 7 ; i++) degreeDataSteps[i] = 0;
+    elemStruct *temp = elem->next;
+    unsigned int timeOldest = temp->time, timeNewest = temp->time;
+    for(int i = 1; i <= listLen; i++) {
+        if(temp->time < timeOldest) timeOldest = temp->time;
+        if(temp->time > timeNewest) timeNewest = temp->time;
+        if(i != listLen) temp = temp->next;
+    }
+    #if _Prediction_DEBUG
+        system("cls");
+        printf("Checkpoint 1");
+        system("pause");
+    #endif
+    timeDataSteps[1] = timeOldest;
+    timeDataSteps[5] = timeNewest;
+    for(int i = 2; i <= 4; i++) {
+        if(timeNewest == timeOldest) timeDataSteps[i] = timeOldest;
+        else timeDataSteps[i] = floor(timeOldest + (timeNewest - timeOldest) * (i - 1) / 4);
+    }
+    #if _Prediction_DEBUG
+        system("cls");
+        printf("Checkpoint 2");
+        system("pause");
+        system("cls");
+    #endif
+    for(int i = 1; i <= 5; i++) {
+        temp = elem->next;
+        timeOldest = 0, timeNewest = 4294967295;
+        int degree1 = 0, degree2 = 9999;
+        for(int j = 1; j <= listLen; j++) {
+            if(temp->time <= timeDataSteps[i] && temp->time >= timeOldest) {
+                timeOldest = temp->time;
+                degree1 = temp->pollutionDegree;
+            }
+            if(temp->time >= timeDataSteps[i] && temp->time <= timeNewest) {
+                timeNewest = temp->time;
+                degree2 = temp->pollutionDegree;
+            }
+            if(j != listLen) temp = temp->next;
+        }
+        if(timeNewest == timeOldest) degreeDataSteps[i] = floor(degree1);
+        else {
+            double slope = ( (double)(degree2 - degree1) ) / ( (double)(timeNewest - timeOldest) );
+            double interp = (double)degree1 + slope * ( (double)(timeDataSteps[i] - timeOldest) );
+            degreeDataSteps[i] = (long long)llround(interp);
+        }//插值计算
+        #if _Prediction_DEBUG_Detailed
+            printf("degree1: %d; degree2: %d; timeNewest: %u; timeOldest: %u; timeDataSteps: %u; degreeDataSteps: %lld\n", degree1, degree2, timeNewest, timeOldest, timeDataSteps[i], degreeDataSteps[i]);
+        #endif
+    }
+    #if _Prediction_DEBUG_Detailed
+        system("pause");
+    #endif
+    //最小二乘法求解拟合一维函数
+    system("cls");
+    #if _Prediction_DEBUG
+        for(int i = 1; i <= 5; i++) {
+            printf("time: %u; degree: %d\n", timeDataSteps[i], degreeDataSteps[i]);
+        }
+        system("pause");
+        system("cls");
+    #endif
+    //设函数的方程为bx+a
+    double equation_b, equation_a;
+    int XiYiSum = 0, YSum = 0;
+    for(int i = 1; i <= 5; i++) {
+        XiYiSum += (i - 1) * degreeDataSteps[i];
+        YSum += degreeDataSteps[i];
+    }
+    equation_b = ((double)XiYiSum - 5 * 2 * (double)YSum / 5) / (30.0 - 5.0 * 2.0 * 2);
+    equation_a = YSum / 5.0 - equation_b * 2.0;
+    gotoxy(0, 31);
+    printf("equation:y=%lfx+%lf", equation_b, equation_a);
+    int yMax = 0;
+    for(int i = 1; i <= 5; i ++) {
+        if(degreeDataSteps[i] > yMax) yMax = degreeDataSteps[i];
+    }
+    if(yMax == 0) yMax = 1;
+    //计算拟合6，7点
+    degreeDataSteps[6] = equation_b * 5 + equation_a;
+    degreeDataSteps[7] = equation_b * 6 + equation_a;
+    if(yMax < degreeDataSteps[7]) yMax = degreeDataSteps[7];
+    timeDataSteps[6] = timeDataSteps[1] + (unsigned int)(timeDataSteps[5] - timeDataSteps[1]) * 6 / 5.0;
+    timeDataSteps[7] = timeDataSteps[1] + (unsigned int)(timeDataSteps[5] - timeDataSteps[1]) * 7 / 5.0;
+    //绘制图形
+    gotoxy(0, 0);
+    printf("%ld\n", yMax);
+    printf("↑\n");
+    for(int i = 1; i <= 29; i++) {
+        printf("|");
+        if(i != 29) printf("\n");
+    }
+    for(int i = 1; i <= 68; i++) {
+        printf("-");
+    }
+    printf("→");//绘制高30宽70的图表
+    //先画线再画点, 这样可以避免线覆盖点
+    for(int i = 1; i <= 70; i++) {
+        double xConverted = (i - 1) / 10.0;
+        double heightConverted = (equation_b * xConverted + equation_a);
+        gotoxy(i - 1, 30 - (int)round((double)(heightConverted) / (double)yMax * 30));
+        if((int)round((double)(heightConverted) / (double)yMax * 30) < 0) continue;
+        printf_green("·");
+    }
+    int xOutput[8], yOutput[8];
+    for(int i = 1; i <= 7; i++) {
+        xOutput[i] = (i - 1) * 10;
+        yOutput[i] = 30 - (int)round((double)degreeDataSteps[i] / (double)yMax * 30);
+        gotoxy(xOutput[i], yOutput[i]);
+        if(i <= 5) printf_yellow("O");
+        else printf_red("@");
+    }
+    #if _Prediction_DEBUG
+        system("pause");
+    #endif
+    char time_full[8][50];
+    for(int i = 1; i <= 7; i++) {
+        convertIntoNormalTime(time_full[i], timeDataSteps[i], 2);
+    }
+    gotoxy(xOutput[1], yOutput[1]);
+    printf_highlight("O");
+    gotoxy(0, 32);
+    printf("Use left or right to check details. ESC to exit.\ntime(Interpolation):%s, pollution degree(Interpolation):%lld", time_full[1], degreeDataSteps[1]);
+    int highlightData = 1;
+    //显示详细信息
+    int chInput;
+    while(chInput = _getch()) {
+        if(chInput == 0 || chInput == 224) {
+            chInput = _getch();
+            if(chInput == KEY_LEFT) {
+                if(highlightData == 1) continue;
+                gotoxy(xOutput[highlightData], yOutput[highlightData]);
+                if(highlightData >= 6)  printf_red("@");
+                else printf_yellow("O");
+                highlightData--;
+                gotoxy(xOutput[highlightData], yOutput[highlightData]);
+                if(highlightData >= 6)  printf_highlight("@");
+                else printf_highlight("O");
+                gotoxy(0, 33);
+                printf("                                                                                                                       ");
+                gotoxy(0, 33);
+                printf("time(Interpolation):%s, pollution degree(Interpolation):%lld", time_full[highlightData], degreeDataSteps[highlightData]);
+            } else if(chInput == KEY_RIGHT) {
+                if(highlightData == 7) continue;
+                gotoxy(xOutput[highlightData], yOutput[highlightData]);
+                if(highlightData >= 6)  printf_red("@");
+                else printf_yellow("O");
+                highlightData++;
+                gotoxy(xOutput[highlightData], yOutput[highlightData]);
+                if(highlightData >= 6)  printf_highlight("@");
+                else printf_highlight("O");
+                gotoxy(0, 33);
+                printf("                                                                                                                       ");
+                gotoxy(0, 33);
+                printf("time(Interpolation):%s, pollution degree(Interpolation):%lld", time_full[highlightData], degreeDataSteps[highlightData]);
+            }
+        } else if(chInput == KEY_ESC) break;
+    }
+    system("cls");
+}
+void overviewBody() {
+    
 }
 void settingsBody() {
     int chInput;
