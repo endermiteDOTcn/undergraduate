@@ -1,0 +1,30 @@
+function palindromeTest()
+    palindromeCount = 0;
+    noPalindromeCount = 0;
+    for i = 1:10000
+        [isPalindromeNum, convertTime] = numCaculate(num);
+        if isPalindromeNum == true && convertTime == 6
+            palindromeCount = palindromeCount + 1;
+        end
+        if(isPalindromeNum == false)
+            noPalindromeCount = noPalindromeCount + 1;
+        end
+    end
+    fprintf('重复六次能产生回文数的有%d个\n', palindromeCount)
+end
+function [isPalindromeNum, convertTime] = numCaculate(num)
+    caculateTime = 0;
+    while caculateTime < 10000
+        if isPalindrome(num)
+            isPalindromeNum = true;
+            return;
+        end
+        num = num + str2num(fliplr(num2str(num)));
+        caculateTime++;
+    end
+    isPalindromeNum = false;
+end
+function returnNum = isPadlindrome(num)
+    numStr = num2str(num);
+    returnNum = strcmp(numStr, fliplr(numStr));
+end

@@ -971,7 +971,7 @@ bool compareItemByDegree(elemStruct *item1, elemStruct *item2, bool isLowToHigh)
     return !isLowToHigh;
 }
 void bubbleSortList(elemStruct **head, int sortKind) {
-    //由于我们采取双链表, 所以可以实现快排.使用hoare算法实现快排, 但是由于我们需要在每次交换后均使用updateID(为了判断left是否>right), 时间复杂度平均为n^2logn, 时间复杂度反而比冒泡的n^2高, 于是我们转而使用冒泡排序.
+    //由于我们采取双链表, 所以可以实现快排.使用hoare算法实现快排, 但是由于我们需要在每次交换后均使用updateID(为了判断left是否>right), 时间复杂度平均为n^2logn, 时间复杂度反而比冒泡的n^2高, 于是我们转而使用冒泡排序. 
     bool isSorted = false;
     #if _Sort_DEBUG
         int counter = 0;
