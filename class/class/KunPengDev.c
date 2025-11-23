@@ -11,7 +11,7 @@ void swapPrimary(int *before, int *after, int *flag) {
     int afterNum = *after;
     *before = afterNum;
     *after = before;
-    *flag = !*flag;
+    if(flag != NULL) *flag = !*flag;
 }
 
 void bubbleSortPrimary(int *sourceArray) {
@@ -44,6 +44,22 @@ void mergeSortPrimary(int *sourceArray, int *tempArray, int begin, int end) {
     mergeSortPrimary(sourceArray, tempArray, mid + 1, end);
     mergePrimary(sourceArray, tempArray, begin, end);
 }
+
+void sectionSortPrimary(int *sourceArray) {
+    for(int i = 0; i < strlen(sourceArray) - 1; i++) {
+        int lowest = sourceArray[i], lowestIndex = i;
+        for(int j = i + 1; j < strlen(sourceArray) - 1; j++) {
+            if(lowest > sourceArray[j]) {
+                lowest = sourceArray[j];
+                lowestIndex = j;
+            }
+        }
+        if(lowestIndex != i) swapPrimary(sourceArray[i], sourceArray[lowestIndex], NULL);
+    }
+}
+
+
+
 
 
 int main()
