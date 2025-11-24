@@ -3,6 +3,7 @@
 #include <string.h>
 #include <time.h>
 #include <stdlib.h>
+#include <arm_neon.h>
 
 double now() {
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
@@ -79,6 +80,52 @@ int confirmSortedPrimary(int *sourceArray, int strLength) {
     return 1;
 }
 
+void mergeNeon(int *sourceArray, int *tempArray, int begin, int end, int mid) {
+    int beginPtr = begin;
+    int midPtr = mid + 1;
+    int tempPtr = begin;
+    while (beginPtr <= mid && midPtr <= end) {
+        if (sourceArray[beginPtr] <= sourceArray[midPtr]) {
+            tempArray[tempPtr++] = sourceArray[beginPtr++];
+        } else {
+            tempArray[tempPtr++] = sourceArray[midPtr++];
+        }
+    }
+    while (beginPtr <= mid) {
+        int remain = mid - beginPtr + 1;
+        if (remain >= 4) {
+            int32x4_t vec = vld1q_s32(&sourceArray[beginPtr]);
+            vst1q_s32(&tempArray[tempPtr], vec);
+            beginPtr += 4;
+            tempPtr += 4;
+        } else {
+            tempArray[tempPtr++] = sourceArray[beginPtr++];
+        }
+    }
+    while (midPtr <= end) {
+        int remain = end - midPtr + 1;
+        if (remain >= 4) {
+            int32x4_t vec = vld1q_s32(&sourceArray[midPtr]);
+            vst1q_s32(&tempArray[tempPtr], vec);
+            midPtr += 4;
+            tempPtr += 4;
+        } else {
+            tempArray[tempPtr++] = sourceArray[midPtr++];
+        }
+    }
+    for (int i = begin; i <= end; i++) {
+        sourceArray[i] = tempArray[i];
+    }
+}
+
+void mergeSortNeon(int *sourceArray, int *tempArray, int begin, int end) {
+    if(begin >= end) return;
+    int mid = begin + (end - begin) / 2;
+    mergeSortNeon(sourceArray, tempArray, begin, mid);
+    mergeSortNeon(sourceArray, tempArray, mid + 1, end);
+    mergeNeon(sourceArray, tempArray, begin, end, mid);
+}
+
 
 int main()
 {
@@ -109,7 +156,13 @@ int main()
     printf("Base Section sort used %.3f ms\n", baseSectiontime - baseMergetime);
     double baseEndTime = now();
     printf("\nBase version ran in %.3f ms \n", baseEndTime - baseStartTime);
-    /*------------------------- Base program end -------------------------*/
+    /*------------------------- Base program to Neon -------------------------*/
+    randomArrayPrimary(numArray, randSeed, 10000, 10000);
+    mergeSortNeon(numArray, tempArray, 0, 9999);
+    if(confirmSortedPrimary(numArray, 10000)) printf("\nNeon Merge Sort: checked!\n");
+    else printf("\nNeon Merge Sort: check not passed!\n");
+    double NeonEndTime = now();
+    printf("\nNeon Merge Sort ran in %.3f ms\n", NeonEndTime - baseEndTime);
     /*------------------------- Main program end -------------------------*/
     double wholeEndTime = now();
     printf("\nWhole Program ran in %.3f ms\n", wholeEndTime - wholeStartTime);
