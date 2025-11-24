@@ -12,6 +12,7 @@
         "xlocmon": "c",
         "xlocnum": "c",
         "xloctime": "c",
-        "cmath": "c"
+        "cmath": "c",
+        "chrono": "c"
     }
 }
