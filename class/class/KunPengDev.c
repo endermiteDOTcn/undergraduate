@@ -4,6 +4,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <arm_neon.h>
+#include <stdbool.h>
 
 double now() {
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
@@ -126,6 +127,31 @@ void mergeSortNeon(int *sourceArray, int *tempArray, int begin, int end) {
     mergeNeon(sourceArray, tempArray, begin, end, mid);
 }
 
+bool all_lt(int32_t x, int32x4_t vecB) {
+    int32x4_t vecA = vdupq_n_s32(x);
+    uint32x4_t mask = vcltq_s32(vecA, vecB);
+    return vminvq_u32(mask) == 0xFFFFFFFF;
+}
+
+void sectionSortNeon(int *sourceArray, int strLength) {
+    for(int i = 0; i < strLength - 1; i++) {
+        int lowest = sourceArray[i], lowestIndex = i;
+        for(int j = i + 1; j < strLength; j++) {
+            if(j < strLength - 4) {
+                int32x4_t vecToCompare = vld1q_s32(&sourceArray[j]);
+                if(all_lt(lowest, vecToCompare)) {
+                    j += 3;
+                    continue;
+                }
+            }
+            if(lowest > sourceArray[j]) {
+                lowest = sourceArray[j];
+                lowestIndex = j;
+            }
+        }
+        if(lowestIndex != i) swapPrimary(&sourceArray[i], &sourceArray[lowestIndex], NULL);
+    }
+}
 
 int main()
 {
@@ -157,12 +183,20 @@ int main()
     double baseEndTime = now();
     printf("\nBase version ran in %.3f ms \n", baseEndTime - baseStartTime);
     /*------------------------- Base program to Neon -------------------------*/
+    double neonBubbleTime = now();
     randomArrayPrimary(numArray, randSeed, 10000, 10000);
     mergeSortNeon(numArray, tempArray, 0, 9999);
     if(confirmSortedPrimary(numArray, 10000)) printf("\nNeon Merge Sort: checked!\n");
     else printf("\nNeon Merge Sort: check not passed!\n");
-    double NeonEndTime = now();
-    printf("\nNeon Merge Sort ran in %.3f ms\n", NeonEndTime - baseEndTime);
+    double neonMergeTime = now();
+    printf("Neon Merge sort used %.3f ms\n", neonMergeTime - neonBubbleTime);
+    randomArrayPrimary(numArray, randSeed, 10000, 10000);
+    sectionSortNeon(numArray, 10000);
+    if(confirmSortedPrimary(numArray, 10000)) printf("\nNeon Section Sort: checked!\n");
+    else printf("\nNeon Section Sort: check not passed!\n");
+    double neonEndTime = now();
+    printf("Neon Section sort used %.3f ms\n", neonEndTime - neonMergeTime);
+    printf("\nNeon version ran in %.3f ms\n", neonEndTime - baseEndTime);
     /*------------------------- Main program end -------------------------*/
     double wholeEndTime = now();
     printf("\nWhole Program ran in %.3f ms\n", wholeEndTime - wholeStartTime);
