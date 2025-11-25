@@ -153,6 +153,23 @@ void sectionSortNeon(int *sourceArray, int strLength) {
     }
 }
 
+void bubbleSortNeon(int *sourceArray, int strLength) {
+    int isSorted = 0;
+    while(!isSorted) {
+        isSorted = 1;
+        for(int i = 0; i < strLength - 1; i++) {
+            if(sourceArray[i] > sourceArray[i + 1]) {
+                int32x2_t vpair = vld1_s32(&sourceArray[i]);
+                int32x2_t vmax = vpmax_s32(vpair, vpair);
+                int32x2_t vmin = vpmin_s32(vpair, vpair);
+                sourceArray[i] = vget_lane_s32(vmin, 0);
+                sourceArray[i + 1] = vget_lane_s32(vmax, 0);
+                isSorted = 0;
+            }
+        }
+    }
+}
+
 int main()
 {
     int tempArray[100000], numArray[100000], randSeed;
@@ -183,7 +200,12 @@ int main()
     double baseEndTime = now();
     printf("\nBase version ran in %.3f ms \n", baseEndTime - baseStartTime);
     /*------------------------- Base program to Neon -------------------------*/
+    randomArrayPrimary(numArray, randSeed, 10000, 100000);
+    bubbleSortNeon(numArray, 10000);
+    if(confirmSortedPrimary(numArray, 10000)) printf("\nNeon Bubble Sort: checked!\n");
+    else printf("\nNeon Bubble Sort: check not passed!\n");
     double neonBubbleTime = now();
+    printf("Neon Bubble sort used %.3f ms\n", neonBubbleTime - baseEndTime);
     randomArrayPrimary(numArray, randSeed, 10000, 10000);
     mergeSortNeon(numArray, tempArray, 0, 9999);
     if(confirmSortedPrimary(numArray, 10000)) printf("\nNeon Merge Sort: checked!\n");
