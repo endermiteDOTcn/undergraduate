@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <arm_neon.h>
 #include <stdbool.h>
+#include "km.h"
 
 double now() {
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
@@ -170,6 +171,22 @@ void bubbleSortNeon(int *sourceArray, int strLength) {
     }
 }
 
+void bubbleSortKML(int *sourceArray, int strLength) {
+    int isSorted = 0;
+    while(!isSorted) {
+        isSorted = 1;
+        for(int i = 0; i < strLength - 1; i++) {
+            if(sourceArray[i] > sourceArray[i + 1]) {
+                int max = (int)fmax((double)sourceArray[i], (double)sourceArray[i + 1]);
+                int min = (int)fmin((double)sourceArray[i], (double)sourceArray[i + 1]);
+                sourceArray[i] = min;
+                sourceArray[i + 1] = max;
+                isSorted = 0;
+            }
+        }
+    }
+}
+
 int main()
 {
     int tempArray[100000], numArray[100000], randSeed;
@@ -219,6 +236,12 @@ int main()
     double neonEndTime = now();
     printf("Neon Section sort used %.3f ms\n", neonEndTime - neonMergeTime);
     printf("\nNeon version ran in %.3f ms\n", neonEndTime - baseEndTime);
+    /*------------------------- Neon program to KML -------------------------*/
+    randomArrayPrimary(numArray, randSeed, 10000, 100000);
+    bubbleSortKML(numArray, 10000);
+    if(confirmSortedPrimary(numArray, 10000)) printf("\nKML Bubble Sort: checked!\n");
+    else printf("\nKML Bubble Sort: check not passed!\n");
+    double KMLBubbleTime = now();
     /*------------------------- Main program end -------------------------*/
     double wholeEndTime = now();
     printf("\nWhole Program ran in %.3f ms\n", wholeEndTime - wholeStartTime);

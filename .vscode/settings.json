@@ -13,6 +13,9 @@
         "xlocnum": "c",
         "xloctime": "c",
         "cmath": "c",
-        "chrono": "c"
+        "chrono": "c",
+        "algorithm": "c",
+        "limits": "c",
+        "utility": "c"
     }
 }
