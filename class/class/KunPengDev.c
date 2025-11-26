@@ -187,6 +187,38 @@ void bubbleSortKML(int *sourceArray, int strLength) {
     }
 }
 
+void sectionSortKML(int *sourceArray, int strLength) {
+    for(int i = 0; i < strLength - 1; i++) {
+        int lowest = sourceArray[i], lowestIndex = i;
+        for(int j = i + 1; j < strLength; j++) {
+            if(fmax((double)lowest, (double)sourceArray[j]) == lowest) {
+                lowest = sourceArray[j];
+                lowestIndex = j;
+            }
+        }
+        if(lowestIndex != i) swapPrimary(&sourceArray[i], &sourceArray[lowestIndex], NULL);
+    }
+}
+
+void mergeKML(int *sourceArray, int *tempArray, int begin, int end, int mid) {
+    int beginPtr = begin, midPtr = mid + 1, tempPtr = begin;
+    while(beginPtr != mid + 1 && midPtr != end + 1) {
+        if(fmax((double)sourceArray[midPtr], (double)sourceArray[beginPtr]) == sourceArray[beginPtr]) tempArray[tempPtr++] = sourceArray[midPtr++];
+        else tempArray[tempPtr++] = sourceArray[beginPtr++];
+    }
+    while(beginPtr != mid +1) tempArray[tempPtr++] = sourceArray[beginPtr++];
+    while(midPtr != end + 1) tempArray[tempPtr++] = sourceArray[midPtr++];
+    for(int i = begin; i <= end; i++) sourceArray[i] = tempArray[i];
+}
+
+void mergeSortKML(int *sourceArray, int *tempArray, int begin, int end) {
+    if(begin >= end) return;
+    int mid = begin + (end - begin) / 2;
+    mergeSortKML(sourceArray, tempArray, begin, mid);
+    mergeSortKML(sourceArray, tempArray, mid + 1, end);
+    mergeKML(sourceArray, tempArray, begin, end, mid);
+}
+
 int main()
 {
     int tempArray[100000], numArray[100000], randSeed;
@@ -242,6 +274,20 @@ int main()
     if(confirmSortedPrimary(numArray, 10000)) printf("\nKML Bubble Sort: checked!\n");
     else printf("\nKML Bubble Sort: check not passed!\n");
     double KMLBubbleTime = now();
+    printf("KML Bubble sort used %.3f ms\n", KMLBubbleTime - neonEndTime);
+    randomArrayPrimary(numArray, randSeed, 10000, 10000);
+    mergeSortKML(numArray, tempArray, 0, 9999);
+    if(confirmSortedPrimary(numArray, 10000)) printf("\nKML Merge Sort: checked!\n");
+    else printf("\nKML Merge Sort: check not passed!\n");
+    double KMLMergeTime = now();
+    printf("KML Merge sort used %.3f ms\n", KMLMergeTime - KMLBubbleTime);
+    randomArrayPrimary(numArray, randSeed, 10000, 10000);
+    sectionSortKML(numArray, 10000);
+    if(confirmSortedPrimary(numArray, 10000)) printf("\nKML Section Sort: checked!\n");
+    else printf("\nKML Section Sort: check not passed!\n");
+    double KMLEndTime = now();
+    printf("KML Section sort used %.3f ms\n", KMLEndTime - KMLMergeTime);
+    printf("\nKML version ran in %.3f ms\n", KMLEndTime - neonEndTime);
     /*------------------------- Main program end -------------------------*/
     double wholeEndTime = now();
     printf("\nWhole Program ran in %.3f ms\n", wholeEndTime - wholeStartTime);
