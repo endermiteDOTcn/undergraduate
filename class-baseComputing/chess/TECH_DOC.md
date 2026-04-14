@@ -1,4 +1,4 @@
-# 五子棋项目技术文档 v1.0.5
+# 五子棋项目技术文档 v2.0.10
 
 ## 项目概述
 
@@ -33,11 +33,11 @@ chess/
 
 **技术栈**: HTML5 Canvas + 原生 JavaScript + Socket.IO Client
 
-**配置文件**: `frontend/server.js`
+**配置文件**: 由前端服务器动态提供 `/config.js`
 ```javascript
-const API_BASE_URL = "http://localhost:8647"  // 后端API地址
-const WS_BASE_URL = "http://localhost:8647"   // WebSocket地址
-const PORT = 5467                              // 前端服务端口
+// 前端服务器 (frontend/server.js) 动态生成配置
+const API_BASE_URL = "http://localhost:8647"
+const WS_BASE_URL = "http://localhost:8647"
 ```
 
 **核心文件**: `frontend/public/game.js`
@@ -487,6 +487,23 @@ lsof -i :8647
 kill -9 <PID>
 ```
 
+### 4. 登录/注册按钮无效
+- 检查浏览器控制台是否有JavaScript错误
+- 确保 `initUserInterface()` 函数在 `game.js` 中被调用（v2.0.0+）
+- 确认后端服务已启动（端口8647）
+- 验证 `/config.js` 是否正常返回 `API_BASE_URL` 和 `WS_BASE_URL`
+
+### 5. 游戏邀请收不到
+- **原因1**: 社交WebSocket连接未建立。确保用户已登录，检查浏览器控制台是否有WebSocket连接错误。
+- **原因2**: 被邀请方有多个WebSocket连接（游戏连接和社交连接），邀请可能发送到了未监听`game_invite`事件的socket。修复：后端v2.0.8+使用Socket.io房间机制，每个用户认证后自动加入以用户ID命名的房间，邀请通过房间发送，确保所有连接的socket都能收到。
+- **原因3**: 邀请方社交WebSocket未正确发送邀请。确保`auth-manager.js`中的社交socket已连接并发送`invite_friend`事件。
+- **解决方案**:
+  1. 刷新页面重新登录，重建WebSocket连接。
+  2. 检查浏览器控制台网络面板，查看WebSocket连接和事件流。
+  3. 确保后端服务版本≥2.0.8，前端版本匹配。
+
+---
+
 ---
 
 ## 扩展开发指南
@@ -526,9 +543,182 @@ socket.on('newResponse', (data) => {
 
 ---
 
+## 用户系统
+
+### 数据库设计
+
+SQLite数据库包含以下表：
+- `users`: 用户基本信息
+- `friend_requests`: 好友请求记录
+- `friendships`: 好友关系（双向）
+- `games`: 游戏记录
+- `user_stats`: 用户统计数据（总场次、胜率、ELO评分）
+
+### 认证系统
+
+**JWT令牌认证**：
+- 注册：`POST /api/auth/register`
+- 登录：`POST /api/auth/login`
+- 获取当前用户：`GET /api/auth/me`
+- 令牌有效期：7天
+
+**WebSocket认证**：
+连接后发送 `authenticate` 事件携带JWT令牌：
+```javascript
+socket.emit('authenticate', { token: 'JWT_TOKEN' })
+```
+
+### 好友系统
+
+**API端点**：
+- 搜索用户：`GET /api/users/search?q=关键词`
+- 发送好友请求：`POST /api/friends/request`
+- 处理好友请求：`POST /api/friends/respond`
+- 获取好友列表：`GET /api/friends/list`
+- 获取好友请求：`GET /api/friends/requests`
+
+**在线状态**：
+- 用户连接时自动标记为在线
+- 好友会收到 `friend_status` 事件通知状态变化
+- 断开连接后自动标记为离线
+
+### 游戏邀请系统
+
+**WebSocket事件**：
+
+**客户端 → 服务器**：
+- `invite_friend`: 邀请好友对战 `{ toUserId }`
+- `respond_invite`: 响应邀请 `{ inviteId, fromUserId, accept }`
+
+**服务器 → 客户端**：
+- `game_invite`: 收到游戏邀请 `{ inviteId, fromUserId, fromSocketId, timestamp }`
+- `invite_sent`: 邀请已发送确认
+- `invite_accepted`: 邀请被接受 `{ inviteId, roomId, color }`
+- `invite_rejected`: 邀请被拒绝
+- `friend_status`: 好友状态更新 `{ userId, online, status }`
+
+**邀请流程**：
+1. 玩家A邀请玩家B → `invite_friend`
+2. 服务器检查B在线 → 发送 `game_invite` 给B
+3. B接受邀请 → `respond_invite` 带 `accept: true`
+4. 服务器创建房间 → 发送 `invite_accepted` 给双方
+5. 双方自动加入房间开始游戏
+
+### 战绩系统
+
+**API端点**：
+- 获取用户统计数据：`GET /api/stats`
+- 获取游戏记录：`GET /api/games/history?limit=20`
+
+**数据记录**：
+- 每局游戏结束后自动保存记录
+- 更新双方玩家统计数据（总场次、胜场、负场、平局、ELO评分）
+- 支持AI模式、本地双人、联机对战记录
+
+### 前端用户界面
+
+**新增界面组件**：
+1. **用户状态栏**：右上角显示登录状态、用户名、下拉菜单
+2. **登录/注册模态框**：表单验证、错误提示
+3. **个人主页模态框**：选项卡布局（好友列表、对战记录、搜索好友）
+4. **好友列表**：显示在线状态、邀请对战按钮（好友离线时禁用）
+5. **游戏邀请提示**：收到邀请时弹出确认对话框
+
+**新增JavaScript模块**：
+- `auth-manager.js`: 用户认证管理
+- `friends-manager.js`: 好友关系管理
+- `stats-manager.js`: 战绩数据管理
+- `profile-manager.js`: 个人主页UI管理
+- **配置**：由前端服务器动态提供 `/config.js`（API_BASE_URL, WS_BASE_URL）
+
+**新增功能**：
+- **服务器连接状态指示器**：右上角显示实时服务器连接状态（连接中/已连接/断开），通过定时HTTP健康检查实现，状态变化实时更新UI。
+- **用户下拉菜单交互优化**：解决鼠标悬停时下拉菜单消失的问题，通过JavaScript控制显示/隐藏，添加300毫秒延迟关闭，提升用户体验。
+
+### 部署说明
+
+**新增依赖**：
+```bash
+cd backend
+npm install sqlite3 bcrypt jsonwebtoken
+```
+
+**数据库初始化**：
+首次启动后端服务时自动创建数据库表。
+
+**配置说明**：
+- JWT密钥：`backend/server.js` 中的 `JWT_SECRET`
+- 生产环境需更换默认密钥
+- 数据库文件：`backend/gomoku.db`
+
+## 更新日志
+
+### v2.0.1 (2026-04-14)
+- **修复**：房间模块显示逻辑，现在只在联机对战模式下显示房间模块
+- **修复**：房间模式下获胜后现在会正确更新登录用户的胜率统计数据
+- **优化**：登录/注册UI，使用toast消息提示替代原生alert弹窗
+- **改进**：增加游戏记录自动保存功能（PVP和AI模式）
+
+### v2.0.2 (2026-04-14)
+- **修复**：胜率不更新问题，确保房间系统下有人获胜时自动更新胜率、总局数等个人数据
+- **修复**：房间系统下获胜后重新开始后点击棋盘没反应的问题，正确重置游戏状态
+- **现代化**：好友系统UI，替换所有window.alert为现代化toast提示，优化按钮样式
+- **美化**：统一按钮基础样式，添加自定义滚动条和输入框占位符样式，提升整体UI美观度
+- **改进**：游戏结束后自动刷新用户统计数据（当个人主页打开时）
+
+### v2.0.3 (2026-04-14)
+- **修复**：好友在线状态显示问题，用户登录后自动建立社交WebSocket连接，实时更新好友在线状态
+- **修复**：游戏邀请功能，添加WebSocket事件监听（friend_status、game_invite、invite_accepted等），实现好友间实时邀请对战
+- **修复**：游戏记录保存问题，优化房间加入逻辑，确保已认证用户的游戏记录正确保存并更新胜率
+- **新增**：社交WebSocket连接，用户登录后自动建立持久连接用于好友状态同步和游戏邀请
+- **改进**：前端社交事件处理，统一处理游戏邀请接受/拒绝流程，自动加入房间
+
+### v2.0.4 (2026-04-14)
+- **修复**：好友邀请时WebSocket连接错误问题，现在正确使用社交WebSocket发送邀请
+- **修复**：用户在线状态同步问题，新登录用户现在能立即看到已在线的好友
+- **修复**：游戏邀请验证机制，添加邀请存储和验证逻辑，防止无效邀请
+- **优化**：前端社交事件处理逻辑，避免重复事件处理
+- **改进**：后端邀请管理，添加邀请状态跟踪和自动清理
+
+### v2.0.5 (2026-04-14)
+- **优化**：用户下拉菜单交互体验，解决鼠标悬停时下拉菜单消失问题，通过JavaScript控制显示/隐藏，添加300毫秒延迟关闭
+
+### v2.0.6 (2026-04-14)
+- **修复**：WebSocket多连接问题，将userSockets映射改为支持多个socket连接，避免因游戏连接断开导致用户状态错误更新
+- **修复**：好友在线状态同步问题，确保后上线用户能正确获取先上线好友的在线状态
+- **修复**：游戏邀请通知问题，改进邀请发送逻辑，确保邀请能正确送达被邀请方
+- **优化**：前后端WebSocket事件处理，增加邀请相关事件的监听和处理
+
+### v2.0.10 (2026-04-14)
+- **修复**：自动登录后UI不更新问题，添加UI状态同步机制，确保页面加载时正确显示登录状态
+- **改进**：前端auth-manager.js模块在初始化时自动触发UI更新，增强用户体验
+- **优化**：updateUserUI函数添加重试机制，避免因脚本加载顺序导致的状态同步失败
+
+### v2.0.9 (2026-04-14)
+- **修复**：用户胜场统计错误问题，现在从对战记录中正确统计胜场数，而非仅计算当前会话
+- **修复**：数据库user_stats表中wins/losses/draws字段更新逻辑，确保所有字段正确更新
+- **修复**：AI模式下AI获胜时用户失败统计错误问题，现在正确记录为失败而非平局
+- **改进**：updateUserStats函数健壮性，处理数据库NULL值并正确区分平局与AI获胜
+
+### v2.0.8 (2026-04-14)
+- **修复**：邀请对战功能中toUserId类型不匹配问题，确保userSockets映射正确查找
+- **改进**：使用Socket.io房间机制发送邀请，每个用户认证后自动加入以用户ID命名的房间
+- **改进**：邀请发送现在使用 `io.to(userId).emit()` 代替遍历socket集合，提高可靠性
+- **修复**：响应邀请时也使用房间机制通知双方，避免因socket集合为空导致失败
+- **优化**：添加更详细的调试日志，便于排查邀请问题
+
+### v2.0.7 (2026-04-14)
+- **修复**：邀请对战功能，邀请者发出请求但被邀请者收不到消息的问题
+- **改进**：后端 `sendGameInvitation` 函数现在向用户的所有WebSocket连接发送邀请，确保至少一个连接能收到
+- **改进**：邀请方现在使用发送邀请的socket ID作为 `fromSocketId`，提高准确性
+- **优化**：前端游戏WebSocket不再重复监听 `game_invite` 事件，避免重复对话框
+- **新增**：技术文档添加游戏邀请收不到的故障排除指南
+
 ## 版本信息
 
-- **版本**: v1.0.5
+- **版本**: v2.0.10
 - **日期**: 2026-04-14
-- **架构**: Node.js + 仓颉混合架构
+- **架构**: Node.js + 仓颉混合架构 + 用户系统
 - **仓颉引擎**: 已编译完成，位于 `backend/cangjie-engine/target/release/bin/main.exe`
+- **新增功能**: 用户认证、好友系统、在线对战邀请、战绩记录、服务器连接状态指示器、社交WebSocket连接、用户下拉菜单交互优化
+- **最新修复**: 自动登录UI状态同步修复、用户胜场统计错误修复、数据库统计数据更新逻辑修复、AI获胜统计修复、游戏邀请通知问题、WebSocket多连接处理、邀请发送逻辑优化、前后端事件监听去重、toUserId类型不匹配修复、Socket.io房间机制引入

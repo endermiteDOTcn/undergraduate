@@ -15,10 +15,37 @@
     <div class="container">
         <div class="header">
             <h1>五子棋对战</h1>
-            <button class="theme-toggle" id="themeToggle" aria-label="切换主题">
-                <span class="icon">🌙</span>
-                <span class="text">暗色模式</span>
-            </button>
+            <div class="user-controls">
+                <div class="user-status" id="userStatus">
+                    <span class="user-guest">未登录</span>
+                    <button class="auth-btn" id="loginBtn">登录</button>
+                    <button class="auth-btn" id="registerBtn">注册</button>
+                </div>
+                <div class="user-logged-in" id="userLoggedIn" style="display: none;">
+                    <span class="username" id="username">用户名</span>
+                    <div class="user-menu">
+                        <button class="user-menu-btn" id="userMenuBtn">
+                            <span class="avatar">👤</span>
+                            <span class="caret">▼</span>
+                        </button>
+                        <div class="user-dropdown" id="userDropdown">
+                            <a href="#" class="dropdown-item" id="profileLink">个人主页</a>
+                            <a href="#" class="dropdown-item" id="friendsLink">好友列表</a>
+                            <a href="#" class="dropdown-item" id="statsLink">我的战绩</a>
+                            <div class="dropdown-divider"></div>
+                            <a href="#" class="dropdown-item" id="logoutLink">退出登录</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="connection-status" id="connectionStatus" title="服务器连接状态">
+                    <span class="status-indicator"></span>
+                    <span class="status-text">连接中...</span>
+                </div>
+                <button class="theme-toggle" id="themeToggle" aria-label="切换主题">
+                    <span class="icon">🌙</span>
+                    <span class="text">暗色模式</span>
+                </button>
+            </div>
         </div>
 
         <div class="mode-selector">
@@ -49,13 +76,137 @@
         </div>
 
         <button class="restart-btn" id="restartBtn">重新开始</button>
+
+        <!-- 登录模态框 -->
+        <div class="modal" id="loginModal">
+            <div class="modal-content">
+                <h2>登录</h2>
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label for="loginUsername">用户名</label>
+                        <input type="text" id="loginUsername" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="loginPassword">密码</label>
+                        <input type="password" id="loginPassword" required>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="modal-btn primary">登录</button>
+                        <button type="button" class="modal-btn secondary" id="cancelLogin">取消</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 注册模态框 -->
+        <div class="modal" id="registerModal">
+            <div class="modal-content">
+                <h2>注册</h2>
+                <form id="registerForm">
+                    <div class="form-group">
+                        <label for="registerUsername">用户名</label>
+                        <input type="text" id="registerUsername" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="registerEmail">邮箱（可选）</label>
+                        <input type="email" id="registerEmail">
+                    </div>
+                    <div class="form-group">
+                        <label for="registerPassword">密码</label>
+                        <input type="password" id="registerPassword" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="registerConfirmPassword">确认密码</label>
+                        <input type="password" id="registerConfirmPassword" required>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="modal-btn primary">注册</button>
+                        <button type="button" class="modal-btn secondary" id="cancelRegister">取消</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 用户主页模态框 -->
+        <div class="modal" id="profileModal">
+            <div class="modal-content wide">
+                <h2>个人主页</h2>
+                <div class="profile-content">
+                    <div class="profile-sidebar">
+                        <div class="user-info">
+                            <div class="avatar-large">👤</div>
+                            <h3 id="profileUsername">用户名</h3>
+                            <div class="user-stats">
+                                <div class="stat-item">
+                                    <span class="stat-label">总场次</span>
+                                    <span class="stat-value" id="totalGames">0</span>
+                                </div>
+                                <div class="stat-item">
+                                    <span class="stat-label">胜率</span>
+                                    <span class="stat-value" id="winRate">0%</span>
+                                </div>
+                                <div class="stat-item">
+                                    <span class="stat-label">ELO</span>
+                                    <span class="stat-value" id="eloRating">1000</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="profile-actions">
+                            <button class="profile-btn" id="refreshStats">刷新数据</button>
+                        </div>
+                    </div>
+                    <div class="profile-main">
+                        <div class="tab-container">
+                            <div class="tab-header">
+                                <button class="tab-btn active" data-tab="friends">好友列表</button>
+                                <button class="tab-btn" data-tab="games">对战记录</button>
+                                <button class="tab-btn" data-tab="search">搜索好友</button>
+                            </div>
+                            <div class="tab-content">
+                                <div class="tab-pane active" id="friendsTab">
+                                    <div class="friends-list" id="friendsList">
+                                        <!-- 好友列表动态加载 -->
+                                    </div>
+                                    <div class="friend-requests">
+                                        <h4>好友请求</h4>
+                                        <div id="friendRequestsList">
+                                            <!-- 好友请求动态加载 -->
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="tab-pane" id="gamesTab">
+                                    <div class="games-history" id="gamesHistory">
+                                        <!-- 游戏记录动态加载 -->
+                                    </div>
+                                </div>
+                                <div class="tab-pane" id="searchTab">
+                                    <div class="search-box">
+                                        <input type="text" id="searchUserInput" placeholder="输入用户名搜索">
+                                        <button id="searchUserBtn">搜索</button>
+                                    </div>
+                                    <div class="search-results" id="searchResults">
+                                        <!-- 搜索结果动态加载 -->
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <button class="modal-close" id="closeProfile">关闭</button>
+            </div>
+        </div>
     </div>
 
     <!-- 脚本 -->
     <script src="/config.js"></script>
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-    <script src="game.js"></script>
+    <!-- 用户系统模块 -->
+    <script src="js/modules/auth-manager.js" defer></script>
+    <script src="js/modules/friends-manager.js" defer></script>
+    <script src="js/modules/stats-manager.js" defer></script>
+    <script src="js/modules/profile-manager.js" defer></script>
     <!-- 主题管理模块 -->
     <script src="js/modules/theme-manager.js" defer></script>
+    <script src="game.js"></script>
 </body>
 </html>
