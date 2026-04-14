@@ -1,6 +1,6 @@
 // ==================== 全局状态 ====================
 const BOARD_SIZE = 15
-const CELL_SIZE = 40
+let CELL_SIZE = 40 // 改为变量，动态计算
 const EMPTY = 0
 const BLACK = 1
 const WHITE = 2
@@ -25,8 +25,48 @@ const roomInput = document.getElementById('roomInput')
 const createRoomBtn = document.getElementById('createRoomBtn')
 const joinRoomBtn = document.getElementById('joinRoomBtn')
 
+// ==================== 响应式Canvas ====================
+function updateCanvasSize() {
+    const container = canvas.parentElement
+    if (!container) return
+
+    // 计算可用空间
+    const containerWidth = container.clientWidth
+    const containerHeight = container.clientHeight
+    const maxSize = Math.min(containerWidth, containerHeight) - 40 // 减去边距
+
+    // 计算单元格大小
+    let cellSize = Math.floor(maxSize / BOARD_SIZE)
+    cellSize = Math.max(20, Math.min(cellSize, 50)) // 最小20px，最大50px
+
+    // 更新全局变量
+    CELL_SIZE = cellSize
+
+    // 更新Canvas尺寸
+    const canvasSize = cellSize * BOARD_SIZE + cellSize * 2 // 边距
+    canvas.width = canvasSize
+    canvas.height = canvasSize
+
+    // 更新CSS尺寸
+    canvas.style.width = `${canvasSize}px`
+    canvas.style.height = `${canvasSize}px`
+
+    // 重绘棋盘
+    if (board && board.length > 0) {
+        drawBoard()
+    }
+}
+
+// 监听窗口大小变化
+window.addEventListener('resize', updateCanvasSize)
+// 监听主题变化（更新棋盘颜色）
+document.addEventListener('themechange', updateCanvasSize)
+
 // ==================== 初始化 ====================
 function initBoard() {
+    // 确保Canvas尺寸正确
+    updateCanvasSize()
+
     board = []
     for (let i = 0; i < BOARD_SIZE; i++) {
         board[i] = []
@@ -40,7 +80,19 @@ function initBoard() {
 }
 
 function drawBoard() {
-    ctx.fillStyle = '#dcb35c'
+    // 尝试从CSS变量获取棋盘颜色，失败则使用默认值
+    let boardColor = '#dcb35c'
+    try {
+        const root = document.documentElement
+        const cssColor = getComputedStyle(root).getPropertyValue('--board-color').trim()
+        if (cssColor) {
+            boardColor = cssColor
+        }
+    } catch (err) {
+        console.warn('无法获取CSS变量 --board-color:', err)
+    }
+
+    ctx.fillStyle = boardColor
     ctx.fillRect(0, 0, canvas.width, canvas.height)
 
     ctx.strokeStyle = '#000'
@@ -424,5 +476,6 @@ restartBtn.addEventListener('click', () => {
 })
 
 // 初始化
+updateCanvasSize() // 初始设置Canvas大小
 initBoard()
 infoBar.textContent = '黑方先手'
