@@ -1,0 +1,37 @@
+{
+  "bin": {},
+  "pkg-build": {
+    "C:\\Users\\30149\\OneDrive\\projects\\undergraduate\\class-baseComputing\\week2\\hiddenMessageInPNG\\projectFolder\\hiddenMessage\\src": {
+      "package": "hiddenMessage",
+      "isMacro": false,
+      "accessLevel": "public",
+      "timeStamp": 1773142274,
+      "dependencies": [],
+      "std-dependencies": [
+        {
+          "orPackage": "",
+          "package": "std.convert",
+          "isStd": true,
+          "imports": [
+            {
+              "file": "C:\\Users\\30149\\OneDrive\\projects\\undergraduate\\class-baseComputing\\week2\\hiddenMessageInPNG\\projectFolder\\hiddenMessage\\src\\main.cj"
+            }
+          ]
+        },
+        {
+          "orPackage": "",
+          "package": "std.core",
+          "isStd": true,
+          "imports": [
+            {
+              "file": "C:\\Users\\30149\\OneDrive\\projects\\undergraduate\\class-baseComputing\\week2\\hiddenMessageInPNG\\projectFolder\\hiddenMessage\\src\\main.cj"
+            }
+          ]
+        }
+      ],
+      "testUsed": false,
+      "mockUsed": false
+    }
+  },
+  "pkg-test": {}
+}

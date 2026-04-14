@@ -1,0 +1,24 @@
+package hiddenMessage
+import std.convert
+import std.core.*
+
+
+foreign {
+    func load_test_image(): Int32 
+    func get_width(): Int32
+    func get_height(): Int32 
+    func get_red_val(x: Int32, y: Int32): Int32 
+    func free_image(): Unit
+}
+
+func readMes() {
+    
+}
+
+main(): Int64 {
+    var modeInput: Int64 = Int64.parse(readln())
+    if(modeInput == 1) {
+
+    }
+    return 0
+}

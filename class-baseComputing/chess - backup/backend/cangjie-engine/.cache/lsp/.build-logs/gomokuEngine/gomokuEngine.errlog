@@ -1,0 +1,9 @@
+error[0m: undeclared identifier 'std'
+   ==> C:\Users\30149\OneDrive\projects\undergraduate\class-baseComputing\chess\backend\cangjie-engine\src\main.cj:385:16:
+    | 
+385 |     let args = std.os.getArgs()
+    |                ^ 
+    | 
+
+1 error generated, 1 error printed.
+Error: failed to compile package `gomokuEngine`, return code is 1

@@ -1,0 +1,114 @@
+#include <stdio.h>
+#include <math.h>
+#include <string.h>
+#include <time.h>
+#include <stdlib.h>
+
+double now() {
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000.0 + t.tv_nsec / 1e6;
+}
+
+
+int needToSwapPrimary(int before, int after) {
+    return before > after;
+}
+
+void swapPrimary(int *before, int *after, int *flag) {
+    int beforeNum = *before;
+    int afterNum = *after;
+    *before = afterNum;
+    *after = beforeNum;
+    if(flag != NULL) *flag = 0;
+}
+
+void bubbleSortPrimary(int *sourceArray, int strLength) {
+    int isSorted = 0;
+    while(!isSorted) {
+        isSorted = 1;
+        for(int i = 0; i < strLength - 1; i++) {
+            if(needToSwapPrimary(sourceArray[i], sourceArray[i + 1])) swapPrimary(&sourceArray[i], &sourceArray[i + 1], &isSorted);
+        }
+    }
+}
+
+void mergePrimary(int *sourceArray, int *tempArray, int begin, int end, int mid) {
+    int beginPtr = begin, midPtr = mid + 1, tempPtr = begin;
+    while(beginPtr != mid + 1 && midPtr != end + 1) {
+        if(needToSwapPrimary(sourceArray[beginPtr], sourceArray[midPtr])) tempArray[tempPtr++] = sourceArray[midPtr++];
+        else tempArray[tempPtr++] = sourceArray[beginPtr++];
+    }
+    while(beginPtr != mid +1) tempArray[tempPtr++] = sourceArray[beginPtr++];
+    while(midPtr != end + 1) tempArray[tempPtr++] = sourceArray[midPtr++];
+    for(int i = begin; i <= end; i++) sourceArray[i] = tempArray[i];
+}
+
+void mergeSortPrimary(int *sourceArray, int *tempArray, int begin, int end) {
+    if(begin >= end) return;
+    int mid = begin + (end - begin) / 2;
+    mergeSortPrimary(sourceArray, tempArray, begin, mid);
+    mergeSortPrimary(sourceArray, tempArray, mid + 1, end);
+    mergePrimary(sourceArray, tempArray, begin, end, mid);
+}
+
+void sectionSortPrimary(int *sourceArray, int strLength) {
+    for(int i = 0; i < strLength - 1; i++) {
+        int lowest = sourceArray[i], lowestIndex = i;
+        for(int j = i + 1; j < strLength; j++) {
+            if(lowest > sourceArray[j]) {
+                lowest = sourceArray[j];
+                lowestIndex = j;
+            }
+        }
+        if(lowestIndex != i) swapPrimary(&sourceArray[i], &sourceArray[lowestIndex], NULL);
+    }
+}
+
+void randomArrayPrimary(int *sourceArray, int randSeed, int length, int maxNum) {
+    srand(randSeed);
+    for(int i = 0; i < length; i++) {
+        sourceArray[i] = rand() % maxNum;
+    }
+}
+
+int confirmSortedPrimary(int *sourceArray, int strLength) {
+    for(int i = 0 ; i < strLength - 1; i++) {
+        if(sourceArray[i] > sourceArray[i + 1]) return 0;
+    }
+    return 1;
+}
+
+int main()
+{
+    int tempArray[100000], numArray[100000], randSeed;
+    printf("Please input your random seed:");
+    scanf("%d", &randSeed);
+    double wholeStartTime = now();
+    /*------------------------- Main program -------------------------*/
+    /*------------------------- Base program -------------------------*/
+    double baseStartTime = now();
+    randomArrayPrimary(numArray, randSeed, 10000, 100000);
+    bubbleSortPrimary(numArray, 10000);
+    if(confirmSortedPrimary(numArray, 10000)) printf("\nBase Bubble Sort: checked!\n");
+    else printf("\nBase Bubble Sort: check not passed!\n");
+    double baseBubbleSortTime = now();
+    printf("Base Bubble sort used %.3f ms\n", baseBubbleSortTime - baseStartTime);
+    randomArrayPrimary(numArray, randSeed, 10000, 10000);
+    mergeSortPrimary(numArray, tempArray, 0, 9999);
+    if(confirmSortedPrimary(numArray, 10000)) printf("\nBase Merge Sort: checked!\n");
+    else printf("\nBase Merge Sort: check not passed!\n");
+    double baseMergetime = now();
+    printf("Base Merge sort used %.3f ms\n", baseMergetime - baseBubbleSortTime);
+    randomArrayPrimary(numArray, randSeed, 10000, 10000);
+    sectionSortPrimary(numArray, 10000);
+    if(confirmSortedPrimary(numArray, 10000)) printf("\nBase Section Sort: checked!\n");
+    else printf("\nBase Section Sort: check not passed!\n");
+    double baseSectiontime = now();
+    printf("Base Section sort used %.3f ms\n", baseSectiontime - baseMergetime);
+    double baseEndTime = now();
+    printf("\nBase version ran in %.3f ms \n", baseEndTime - baseStartTime);
+    /*------------------------- Main program end -------------------------*/
+    double wholeEndTime = now();
+    printf("\nWhole Program ran in %.3f ms\n", wholeEndTime - wholeStartTime);
+    return 0;
+}

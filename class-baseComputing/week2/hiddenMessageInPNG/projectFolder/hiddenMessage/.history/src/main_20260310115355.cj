@@ -1,0 +1,43 @@
+package hiddenMessage
+import std.convert
+import std.core.*
+
+
+foreign {
+    func load_test_image(): Int32 
+    func get_width(): Int32
+    func get_height(): Int32 
+    func get_red_val(x: Int32, y: Int32): Int32 
+    func free_image(): Unit
+}
+
+func readMes() {
+    
+}
+
+main(): Int64 {
+    var modeInput: Int64 = Int64.parse(readln())
+    if(modeInput == 1) {
+        unsafe {
+            let success = load_test_image()
+            if (success == 0) {
+                println("Unable to read. No such file exist.")
+                return 1
+            }
+            let w = get_width()
+            let h = get_height()
+            var message = ""
+            var charCode: UInt32 = 0
+            var bitCount = 0
+            for(y in 0..h) {
+                for(x in 0..w) {
+                    let r = get_red_val(x, y)
+                    let lsb = UInt32(r & 1)
+                    charCode = charCode * 2 + lsb
+                    bitCount += 1
+                }
+            }
+        }
+    }
+    return 0
+}

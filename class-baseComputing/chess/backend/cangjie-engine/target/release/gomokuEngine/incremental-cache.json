@@ -1,0 +1,14 @@
+{
+  "packageInformation": {
+    "gomokuEngine": {
+      "rootPackageName": "gomokuEngine",
+      "fileNameHash": "4824428552661000467",
+      "timeStamp": 1776139246,
+      "isBuilt": true,
+      "exeName": "main",
+      "hasSubPkgs": false
+    }
+  },
+  "jsonHash": "-8141397310667821157",
+  "rootPackageName": "gomokuEngine"
+}

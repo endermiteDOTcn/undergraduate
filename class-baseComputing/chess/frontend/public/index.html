@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>五子棋对战</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            padding: 30px;
+            max-width: 900px;
+            width: 100%;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 32px;
+        }
+        .mode-selector {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+        .mode-btn {
+            padding: 12px 24px;
+            border: 2px solid #667eea;
+            background: white;
+            color: #667eea;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s;
+        }
+        .mode-btn:hover { background: #667eea; color: white; }
+        .mode-btn.active { background: #667eea; color: white; }
+        .difficulty-selector {
+            display: none;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 15px;
+        }
+        .diff-btn {
+            padding: 8px 16px;
+            border: 2px solid #764ba2;
+            background: white;
+            color: #764ba2;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+        .diff-btn:hover { background: #764ba2; color: white; }
+        .diff-btn.active { background: #764ba2; color: white; }
+        .room-section {
+            display: none;
+            text-align: center;
+            margin-bottom: 15px;
+        }
+        .room-input {
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            width: 200px;
+            margin-right: 10px;
+        }
+        .action-btn {
+            padding: 10px 20px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s;
+        }
+        .action-btn:hover { background: #5568d3; }
+        .info-bar {
+            text-align: center;
+            margin-bottom: 15px;
+            font-size: 18px;
+            color: #333;
+            min-height: 30px;
+        }
+        .game-area {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #canvas {
+            border: 2px solid #333;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .restart-btn {
+            display: none;
+            margin: 15px auto 0;
+            padding: 10px 30px;
+            background: #28a745;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        .restart-btn:hover { background: #218838; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>五子棋对战</h1>
+
+        <div class="mode-selector">
+            <button class="mode-btn active" data-mode="local">本地双人</button>
+            <button class="mode-btn" data-mode="ai">人机对战</button>
+            <button class="mode-btn" data-mode="online">联机对战</button>
+        </div>
+
+        <div class="difficulty-selector" id="difficultySelector">
+            <span style="color: #666;">难度：</span>
+            <button class="diff-btn active" data-diff="1">简单</button>
+            <button class="diff-btn" data-diff="2">中等</button>
+            <button class="diff-btn" data-diff="3">困难</button>
+        </div>
+
+        <div class="room-section" id="roomSection">
+            <input type="text" id="roomInput" class="room-input" placeholder="输入房间号">
+            <button class="action-btn" id="createRoomBtn">创建房间</button>
+            <button class="action-btn" id="joinRoomBtn">加入房间</button>
+        </div>
+
+        <div class="info-bar" id="infoBar">选择游戏模式开始</div>
+
+        <div class="game-area">
+            <canvas id="canvas" width="600" height="600"></canvas>
+        </div>
+
+        <button class="restart-btn" id="restartBtn">重新开始</button>
+    </div>
+
+    <script src="/config.js"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>

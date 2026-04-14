@@ -1,0 +1,39 @@
+{
+  "resolves": [
+    {
+      "rootPackageName": "hiddenMessage",
+      "modulePath": ".",
+      "packagePath": {
+        "commonPaths": [],
+        "platformPaths": [
+          {
+            "_0": "package.src-dir",
+            "_1": "C:\\Users\\30149\\OneDrive\\projects\\undergraduate\\class-baseComputing\\week2\\hiddenMessageInPNG\\projectFolder\\hiddenMessage\\src"
+          }
+        ]
+      },
+      "fullName": "hiddenMessage",
+      "isMacroPackage": false,
+      "output-type": "executable",
+      "compile-option": "",
+      "native-compile-option": "",
+      "customized-option": {},
+      "link-option": "",
+      "native-link-option": "",
+      "requires": [],
+      "std-requires": [
+        "std.convert",
+        "std.core"
+      ],
+      "c_libs": {
+        "stb_wrapper": "C:\\Users\\30149\\OneDrive\\projects\\undergraduate\\class-baseComputing\\week2\\hiddenMessageInPNG\\projectFolder\\hiddenMessage"
+      },
+      "hasTestFiles": false,
+      "hasProdFiles": true,
+      "hasTestsInProdFiles": false,
+      "accessLevel": "public"
+    }
+  ],
+  "binDeps": {},
+  "crossBinDeps": {}
+}

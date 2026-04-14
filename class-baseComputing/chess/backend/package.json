@@ -1,0 +1,16 @@
+{
+  "name": "gomoku-backend",
+  "version": "1.0.5",
+  "description": "五子棋后端服务 - Node.js + 仓颉混合架构",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.2",
+    "cors": "^2.8.5"
+  }
+}

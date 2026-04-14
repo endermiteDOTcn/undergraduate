@@ -1,0 +1,27 @@
+{
+  "bin": {},
+  "pkg-build": {
+    "C:\\Users\\30149\\OneDrive\\projects\\undergraduate\\class-baseComputing\\chess\\backend\\cangjie-engine\\src": {
+      "package": "gomokuEngine",
+      "isMacro": false,
+      "accessLevel": "public",
+      "timeStamp": 1776139246,
+      "dependencies": [],
+      "std-dependencies": [
+        {
+          "orPackage": "",
+          "package": "std.convert",
+          "isStd": true,
+          "imports": [
+            {
+              "file": "C:\\Users\\30149\\OneDrive\\projects\\undergraduate\\class-baseComputing\\chess\\backend\\cangjie-engine\\src\\main.cj"
+            }
+          ]
+        }
+      ],
+      "testUsed": false,
+      "mockUsed": false
+    }
+  },
+  "pkg-test": {}
+}

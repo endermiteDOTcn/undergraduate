@@ -1,0 +1,14 @@
+{
+  "packageInformation": {
+    "hiddenMessage": {
+      "rootPackageName": "hiddenMessage",
+      "fileNameHash": "8785256831248311560",
+      "timeStamp": 1773150276,
+      "isBuilt": true,
+      "exeName": "main",
+      "hasSubPkgs": false
+    }
+  },
+  "jsonHash": "8992941275169025797",
+  "rootPackageName": "hiddenMessage"
+}

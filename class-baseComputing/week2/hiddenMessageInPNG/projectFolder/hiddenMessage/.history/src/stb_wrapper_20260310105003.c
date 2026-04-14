@@ -1,0 +1,10 @@
+#define STB_IMAGE_IMPLEMENTATION #include "stb_image.h"
+#if defined(_WIN32) || defined(_WIN64)
+    #define EXPORT __declspec(dllexport)
+#else
+    #define EXPORT
+#endif
+unsigned char *img_data = NULL; 
+int img_width = 0;
+int img_height = 0; 
+int img_channels = 0;
