@@ -209,7 +209,7 @@ async function sendFriendsOnlineStatusToUser(userId, socketId) {
 }
 
 // 发送游戏邀请
-function sendGameInvitation(fromUserId, toUserId, fromSocketId = null) {
+async function sendGameInvitation(fromUserId, toUserId, fromSocketId = null) {
     console.log(`sendGameInvitation: fromUserId=${fromUserId}, toUserId=${toUserId}, fromSocketId=${fromSocketId}`)
     const toSocketSet = userSockets.get(toUserId)
     console.log(`sendGameInvitation: toSocketSet=${toSocketSet ? toSocketSet.size : 'none'}`)
@@ -240,10 +240,24 @@ function sendGameInvitation(fromUserId, toUserId, fromSocketId = null) {
     const inviteId = randomBytes(8).toString('hex')
     console.log(`sendGameInvitation: inviteId=${inviteId}`)
 
+    // 获取邀请方用户名
+    let fromUsername = `用户${fromUserId}`
+    try {
+        const user = await db.getUserById(fromUserId)
+        if (user && user.username) {
+            fromUsername = user.username
+        }
+        console.log(`sendGameInvitation: fromUsername=${fromUsername}`)
+    } catch (error) {
+        console.error(`sendGameInvitation: 获取用户${fromUserId}信息失败:`, error)
+        // 使用默认用户名
+    }
+
     // 存储邀请信息（临时）
     const invitation = {
         id: inviteId,
         fromUserId,
+        fromUsername,
         toUserId,
         createdAt: Date.now(),
         status: 'pending'
@@ -255,15 +269,30 @@ function sendGameInvitation(fromUserId, toUserId, fromSocketId = null) {
     io.to(toUserId.toString()).emit('game_invite', {
         inviteId,
         fromUserId,
+        fromUsername,
         fromSocketId: actualFromSocketId,
         timestamp: invitation.createdAt
     })
+
+    // 获取接收方用户名
+    let toUsername = `用户${toUserId}`
+    try {
+        const user = await db.getUserById(toUserId)
+        if (user && user.username) {
+            toUsername = user.username
+        }
+        console.log(`sendGameInvitation: toUsername=${toUsername}`)
+    } catch (error) {
+        console.error(`sendGameInvitation: 获取用户${toUserId}信息失败:`, error)
+        // 使用默认用户名
+    }
 
     // 发送确认给邀请方（只发送给一个socket，避免重复通知）
     console.log(`sendGameInvitation: 发送 invite_sent 到 socket ${actualFromSocketId}`)
     io.to(actualFromSocketId).emit('invite_sent', {
         inviteId,
         toUserId,
+        toUsername,
         timestamp: invitation.createdAt
     })
 
@@ -423,7 +452,7 @@ io.on('connection', (socket) => {
     })
 
     // 发送游戏邀请
-    socket.on('invite_friend', (data) => {
+    socket.on('invite_friend', async (data) => {
         console.log(`收到 invite_friend 事件: socket.id=${socket.id}, userId=${userId}, data=`, data)
         if (!userId) {
             console.error('invite_friend: 用户未登录')
@@ -447,12 +476,17 @@ io.on('connection', (socket) => {
         }
 
         console.log(`invite_friend: 调用sendGameInvitation(${userId}, ${toUserIdNum}, ${socket.id})`)
-        const result = sendGameInvitation(userId, toUserIdNum, socket.id)
-        if (!result.success) {
-            console.error(`invite_friend: 发送邀请失败: ${result.error}`)
-            socket.emit('error', { message: result.error })
-        } else {
-            console.log(`invite_friend: 邀请发送成功，inviteId=${result.inviteId}`)
+        try {
+            const result = await sendGameInvitation(userId, toUserIdNum, socket.id)
+            if (!result.success) {
+                console.error(`invite_friend: 发送邀请失败: ${result.error}`)
+                socket.emit('error', { message: result.error })
+            } else {
+                console.log(`invite_friend: 邀请发送成功，inviteId=${result.inviteId}`)
+            }
+        } catch (error) {
+            console.error(`invite_friend: 发送邀请时发生错误:`, error)
+            socket.emit('error', { message: '发送邀请失败，请稍后重试' })
         }
     })
 

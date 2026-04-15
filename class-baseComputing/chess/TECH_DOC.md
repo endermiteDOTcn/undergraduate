@@ -591,8 +591,8 @@ socket.emit('authenticate', { token: 'JWT_TOKEN' })
 - `respond_invite`: 响应邀请 `{ inviteId, fromUserId, accept }`
 
 **服务器 → 客户端**：
-- `game_invite`: 收到游戏邀请 `{ inviteId, fromUserId, fromSocketId, timestamp }`
-- `invite_sent`: 邀请已发送确认
+- `game_invite`: 收到游戏邀请 `{ inviteId, fromUserId, fromUsername, fromSocketId, timestamp }`
+- `invite_sent`: 邀请已发送确认 `{ inviteId, toUserId, toUsername, timestamp }`
 - `invite_accepted`: 邀请被接受 `{ inviteId, roomId, color }`
 - `invite_rejected`: 邀请被拒绝
 - `friend_status`: 好友状态更新 `{ userId, online, status }`

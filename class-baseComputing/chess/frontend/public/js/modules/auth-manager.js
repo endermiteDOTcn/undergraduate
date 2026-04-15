@@ -127,6 +127,95 @@ class AuthManager {
         }
     }
 
+    // 显示游戏邀请对话框
+    showInviteDialog(inviteId, fromUserId, fromUsername, callback) {
+        // 创建对话框元素
+        const dialog = document.createElement('div')
+        dialog.className = 'invite-dialog'
+        dialog.style.cssText = `
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+        `
+
+        const content = document.createElement('div')
+        content.className = 'invite-content'
+        content.style.cssText = `
+            background-color: white;
+            border-radius: 8px;
+            padding: 24px;
+            max-width: 400px;
+            width: 90%;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+            text-align: center;
+        `
+
+        const message = document.createElement('p')
+        message.textContent = `收到来自 ${fromUsername} 的游戏邀请，是否接受？`
+        message.style.cssText = `
+            margin: 0 0 20px 0;
+            font-size: 16px;
+            line-height: 1.5;
+            color: #333;
+        `
+
+        const buttonContainer = document.createElement('div')
+        buttonContainer.style.cssText = `
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+        `
+
+        const acceptButton = document.createElement('button')
+        acceptButton.textContent = '接受'
+        acceptButton.style.cssText = `
+            padding: 10px 24px;
+            background-color: #4caf50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            flex: 1;
+        `
+        acceptButton.addEventListener('click', () => {
+            document.body.removeChild(dialog)
+            callback(true)
+        })
+
+        const rejectButton = document.createElement('button')
+        rejectButton.textContent = '拒绝'
+        rejectButton.style.cssText = `
+            padding: 10px 24px;
+            background-color: #f44336;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            flex: 1;
+        `
+        rejectButton.addEventListener('click', () => {
+            document.body.removeChild(dialog)
+            callback(false)
+        })
+
+        buttonContainer.appendChild(acceptButton)
+        buttonContainer.appendChild(rejectButton)
+
+        content.appendChild(message)
+        content.appendChild(buttonContainer)
+        dialog.appendChild(content)
+        document.body.appendChild(dialog)
+    }
+
     // 连接社交WebSocket
     connectSocialSocket() {
         // 确保token存在且io库已加载
@@ -183,25 +272,30 @@ class AuthManager {
 
         this.socialSocket.on('game_invite', (data) => {
             console.log('收到游戏邀请:', data)
-            // 转发到主游戏socket处理（或直接处理）
-            // 暂时使用alert提示
-            const { inviteId, fromUserId } = data
-            console.log(`显示确认对话框: 来自用户 ${fromUserId} 的游戏邀请`)
-            if (confirm(`收到来自用户 ${fromUserId} 的游戏邀请，是否接受？`)) {
-                console.log('用户接受邀请')
-                this.socialSocket.emit('respond_invite', { inviteId, fromUserId, accept: true })
-            } else {
-                console.log('用户拒绝邀请')
-                this.socialSocket.emit('respond_invite', { inviteId, fromUserId, accept: false })
-            }
+            const { inviteId, fromUserId, fromUsername } = data
+            const displayName = fromUsername || `用户${fromUserId}`
+            console.log(`显示邀请对话框: 来自 ${displayName} 的游戏邀请`)
+
+            this.showInviteDialog(inviteId, fromUserId, displayName, (accepted) => {
+                if (accepted) {
+                    console.log('用户接受邀请')
+                    this.socialSocket.emit('respond_invite', { inviteId, fromUserId, accept: true })
+                } else {
+                    console.log('用户拒绝邀请')
+                    this.socialSocket.emit('respond_invite', { inviteId, fromUserId, accept: false })
+                }
+            })
         })
 
         this.socialSocket.on('invite_sent', (data) => {
             console.log('邀请已发送:', data)
+            const { toUserId, toUsername } = data
+            const displayName = toUsername || `用户${toUserId}`
+            const message = `游戏邀请已发送给 ${displayName}，等待对方接受...`
             if (typeof showMessage === 'function') {
-                showMessage('游戏邀请已发送，等待对方接受...', 'info')
+                showMessage(message, 'info')
             } else {
-                alert('游戏邀请已发送，等待对方接受...')
+                alert(message)
             }
         })
 
@@ -213,7 +307,12 @@ class AuthManager {
 
         this.socialSocket.on('invite_rejected', (data) => {
             console.log('邀请被拒绝:', data)
-            alert('对方拒绝了游戏邀请')
+            const message = '对方拒绝了游戏邀请'
+            if (typeof showMessage === 'function') {
+                showMessage(message, 'error')
+            } else {
+                alert(message)
+            }
         })
     }
 
