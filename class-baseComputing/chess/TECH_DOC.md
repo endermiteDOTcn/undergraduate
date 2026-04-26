@@ -1,4 +1,4 @@
-# 五子棋项目技术文档 v2.0.10
+# 五子棋项目技术文档 v2.1.0
 
 ## 项目概述
 
@@ -10,14 +10,23 @@
 
 ```
 chess/
-├── frontend/                          # 前端服务
-│   ├── server.js                      # Express静态服务器（端口5467）
+├── frontend/                            # 前端服务
+│   ├── server.js                        # Express静态服务器（端口5467）
 │   ├── public/
-│   │   ├── index.html                 # 游戏界面
-│   │   └── game.js                    # 前端逻辑
+│   │   ├── index.html                   # 前端主页面（重构后的现代化UI）
+│   │   ├── game.js                      # 棋盘与模式切换核心逻辑
+│   │   ├── styles/
+│   │   │   ├── main.css                # 主样式（设计令牌 + 组件样式 + 动效）
+│   │   │   ├── themes.css              # 深浅主题变量与过渡
+│   │   │   └── responsive.css          # 响应式布局与触屏优化
+│   │   └── js/modules/
+│   │       ├── auth-manager.js         # 用户认证 + 社交socket + 邀请弹窗
+│   │       ├── friends-manager.js      # 好友关系与邀请接口
+│   │       ├── stats-manager.js        # 战绩查询与格式化
+│   │       ├── profile-manager.js      # 个人主页与列表渲染
+│   │       └── theme-manager.js        # 深浅主题切换
 │   └── package.json
-│
-└── backend/                           # 后端服务
+└── backend/                             # 后端服务
     ├── server.js                      # WebSocket + HTTP API（端口8647）
     ├── cangjie-engine/                # 仓颉游戏引擎
     │   └── target/release/bin/
@@ -36,8 +45,8 @@ chess/
 **配置文件**: 由前端服务器动态提供 `/config.js`
 ```javascript
 // 前端服务器 (frontend/server.js) 动态生成配置
-const API_BASE_URL = "http://localhost:8647"
-const WS_BASE_URL = "http://localhost:8647"
+const API_BASE_URL = "https://api-chess.endermite.cn"
+const WS_BASE_URL = "https://api-chess.endermite.cn"
 ```
 
 **核心文件**: `frontend/public/game.js`
@@ -61,6 +70,14 @@ let socket = null  // Socket.IO实例
 - `drawBoard()`: Canvas绘制棋盘和棋子
 - `makeMove(row, col)`: 本地落子逻辑（仅用于本地双人和联机模式的前端验证）
 - `checkWin(row, col, player)`: 前端胜负判断（四方向检测五子连珠）
+
+**v2.1.0 前端重构重点（仅前端改动）**:
+- 页面结构重组：`header` / `control-panel` / `status-panel` / `game-stage` 分区，提升信息层次
+- 设计系统升级：统一 CSS 变量（颜色、间距、阴影、圆角、字体、动画曲线）
+- 动效增强：卡片入场、按钮过渡、状态脉冲、Toast/弹窗转场
+- 交互增强：新增房间号复制按钮，邀请弹窗改为统一组件风格
+- 棋盘反馈增强：维护 `lastMove` 并绘制最近一步高亮标记
+- 主题优化：亮暗主题均使用同一套语义变量，保证一致的组件表现
 
 **三种游戏模式实现**:
 
@@ -374,23 +391,23 @@ socket.on('opponentLeft', (data) => {
 
 ## 部署配置
 
-### 本地开发
+### 当前联调方式（推荐，仅运行前端）
 
-**启动后端**:
-```bash
-cd backend
-node server.js
-# 输出: 五子棋后端服务运行在: http://localhost:8647
-```
+后端已部署在 `https://api-chess.endermite.cn`，并由 `frontend/server.js` 通过 `/config.js` 注入前端。
+本地只需启动前端：
 
-**启动前端**:
 ```bash
 cd frontend
+npm install
 node server.js
 # 输出: 前端服务: http://localhost:5467
 ```
 
 **访问**: http://localhost:5467
+
+### 全量本地开发（可选）
+
+如需本地自建后端用于调试，可额外启动 `backend/server.js`，并将 `frontend/server.js` 中接口地址改回本地。
 
 ### 生产环境部署
 
@@ -398,8 +415,8 @@ node server.js
 
 `frontend/server.js`:
 ```javascript
-const API_BASE_URL = "https://chess.endermite.cn"
-const WS_BASE_URL = "https://chess.endermite.cn"
+const API_BASE_URL = "https://api-chess.endermite.cn"
+const WS_BASE_URL = "https://api-chess.endermite.cn"
 ```
 
 `backend/server.js`:
@@ -617,23 +634,26 @@ socket.emit('authenticate', { token: 'JWT_TOKEN' })
 
 ### 前端用户界面
 
-**新增界面组件**：
-1. **用户状态栏**：右上角显示登录状态、用户名、下拉菜单
-2. **登录/注册模态框**：表单验证、错误提示
-3. **个人主页模态框**：选项卡布局（好友列表、对战记录、搜索好友）
-4. **好友列表**：显示在线状态、邀请对战按钮（好友离线时禁用）
-5. **游戏邀请提示**：收到邀请时弹出确认对话框
+**v2.1.0 界面结构**：
+1. **Header 品牌区**：标题、副标题、用户状态、连接状态、主题切换集中展示
+2. **Control Panel**：模式切换、人机难度、联机房间输入与复制、创建/加入入口
+3. **Status Panel**：信息栏 + 模式/难度状态徽章，实时反映当前局面
+4. **Game Stage**：棋盘主舞台 + 对局提示侧栏，布局更清晰
+5. **Profile Modal**：好友、战绩、搜索三选项卡的统一卡片样式
 
-**新增JavaScript模块**：
+**核心前端模块**：
 - `auth-manager.js`: 用户认证管理
 - `friends-manager.js`: 好友关系管理
 - `stats-manager.js`: 战绩数据管理
 - `profile-manager.js`: 个人主页UI管理
-- **配置**：由前端服务器动态提供 `/config.js`（API_BASE_URL, WS_BASE_URL）
+- `theme-manager.js`: 主题切换与持久化管理
 
-**新增功能**：
-- **服务器连接状态指示器**：右上角显示实时服务器连接状态（连接中/已连接/断开），通过定时HTTP健康检查实现，状态变化实时更新UI。
-- **用户下拉菜单交互优化**：解决鼠标悬停时下拉菜单消失的问题，通过JavaScript控制显示/隐藏，添加300毫秒延迟关闭，提升用户体验。
+**v2.1.0 交互增强**：
+- Toast 提示组件统一化（`showMessage` 重构）
+- 邀请弹窗组件化（统一视觉风格与遮罩层）
+- 棋盘最近一步落子高亮（`lastMove`）
+- 房间号一键复制（`copyRoomBtn`）
+- 连接状态增强：实时 socket 状态 + 周期性 API 健康检测
 
 ### 部署说明
 
@@ -652,6 +672,17 @@ npm install sqlite3 bcrypt jsonwebtoken
 - 数据库文件：`backend/gomoku.db`
 
 ## 更新日志
+
+### v2.1.0 (2026-04-21)
+- **重构**：前端页面结构重组（Header / Control Panel / Status Panel / Game Stage）
+- **重构**：主样式系统升级为设计令牌驱动（颜色、间距、圆角、阴影、动效）
+- **新增**：动态氛围背景、卡片入场动画、统一主题过渡
+- **新增**：房间号复制按钮（`copyRoomBtn`）
+- **新增**：棋盘最近一步高亮标记（`lastMove`）
+- **优化**：`showMessage` 改为统一 Toast 组件
+- **优化**：邀请弹窗改为统一组件样式，避免内联样式碎片化
+- **优化**：连接状态提示逻辑增强（socket 状态 + API 健康检测）
+- **文档**：README / TECH_DOC 同步更新为“仅运行前端即可联调”的当前模式
 
 ### v2.0.1 (2026-04-14)
 - **修复**：房间模块显示逻辑，现在只在联机对战模式下显示房间模块
@@ -716,9 +747,9 @@ npm install sqlite3 bcrypt jsonwebtoken
 
 ## 版本信息
 
-- **版本**: v2.0.10
-- **日期**: 2026-04-14
+- **版本**: v2.1.0
+- **日期**: 2026-04-21
 - **架构**: Node.js + 仓颉混合架构 + 用户系统
 - **仓颉引擎**: 已编译完成，位于 `backend/cangjie-engine/target/release/bin/main.exe`
-- **新增功能**: 用户认证、好友系统、在线对战邀请、战绩记录、服务器连接状态指示器、社交WebSocket连接、用户下拉菜单交互优化
-- **最新修复**: 自动登录UI状态同步修复、用户胜场统计错误修复、数据库统计数据更新逻辑修复、AI获胜统计修复、游戏邀请通知问题、WebSocket多连接处理、邀请发送逻辑优化、前后端事件监听去重、toUserId类型不匹配修复、Socket.io房间机制引入
+- **新增功能**: 前端现代化重构、统一动效系统、棋盘最近一步高亮、房间号复制、统一 Toast 与邀请弹窗
+- **当前运行方式**: 后端已部署于 `api-chess.endermite.cn`，本地仅需启动前端服务

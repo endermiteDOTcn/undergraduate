@@ -1,7 +1,7 @@
 // ==================== 全局配置 ====================
 // 生产环境修改这里
-const CANGJIE_EXECUTABLE = './cangjie-engine/target/release/bin/main.exe'  // Windows
-// const CANGJIE_EXECUTABLE = './cangjie-engine/target/release/bin/main'  // Linux
+// const CANGJIE_EXECUTABLE = './cangjie-engine/target/release/bin/main.exe'  // Windows
+const CANGJIE_EXECUTABLE = './cangjie-engine/target/release/bin/main'  // Linux
 
 import express from 'express'
 import { createServer } from 'node:http'
@@ -25,7 +25,7 @@ app.use(cors())
 app.use(express.json())
 
 // ==================== JWT配置 ====================
-const JWT_SECRET = 'gomoku-secret-key-change-in-production' // 生产环境请更换
+const JWT_SECRET = 'g?We=Tw{Y;b_:F/i2*vhTLIVvS=l|/N-%Z07aRL5>;H' // 生产环境请更换
 const JWT_EXPIRES_IN = '7d'
 
 // 认证中间件

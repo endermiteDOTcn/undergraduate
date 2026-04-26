@@ -1,72 +1,127 @@
-/* ==================== 暗色主题 ==================== */
 [data-theme="dark"] {
-  /* 颜色系统 - 暗色主题 */
-  --color-primary: #8fa0f0;
-  --color-primary-dark: #667eea;
-  --color-primary-light: #b8c4f8;
-  --color-secondary: #9470c1;
-  --color-secondary-dark: #764ba2;
-  --color-secondary-light: #b59cd9;
-  --color-success: #34d399;
-  --color-success-dark: #10b981;
-  --color-danger: #f87171;
-  --color-warning: #fbbf24;
-  --color-info: #60a5fa;
+  --bg-page: #020817;
+  --bg-page-alt: #071224;
+  --bg-panel: rgba(14, 24, 43, 0.72);
+  --bg-panel-strong: rgba(17, 29, 49, 0.9);
+  --bg-soft: rgba(19, 34, 55, 0.86);
+  --line-soft: rgba(148, 163, 184, 0.18);
+  --line-strong: rgba(148, 163, 184, 0.3);
 
-  /* 背景和文本 */
-  --bg-body: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
-  --bg-container: #2d3748;
-  --bg-container-hover: #4a5568;
-  --text-primary: #f7fafc;
-  --text-secondary: #cbd5e0;
-  --text-muted: #a0aec0;
-  --text-light: #f7fafc;
-  --text-dark: #2d3748;
+  --text-primary: #e6edf8;
+  --text-secondary: #b9c4d7;
+  --text-muted: #8c9bb5;
+  --text-invert: #f8fbff;
 
-  /* 棋盘和棋子 */
-  --board-color: #a67c52;
-  --board-line-color: #e2e8f0;
-  --piece-black: #2d3748;
-  --piece-white: #f7fafc;
-  --piece-border: #e2e8f0;
-  --piece-shadow: rgba(0, 0, 0, 0.4);
+  --accent: #14b8a6;
+  --accent-strong: #0f998b;
+  --accent-blue: #3b82f6;
+  --accent-orange: #fb923c;
+  --accent-lime: #4ade80;
+  --accent-red: #fb7185;
 
-  /* 按钮 */
-  --btn-primary-bg: var(--color-primary);
-  --btn-primary-hover: var(--color-primary-dark);
-  --btn-primary-text: #1a202c;
-  --btn-secondary-bg: var(--color-secondary);
-  --btn-secondary-hover: var(--color-secondary-dark);
-  --btn-secondary-text: #1a202c;
-  --btn-outline-border: var(--color-primary);
-  --btn-outline-hover: var(--color-primary);
-  --btn-outline-text: var(--color-primary);
-  --btn-outline-hover-text: #1a202c;
+  --board-color: #876847;
+  --board-line-color: #d6c3a6;
+  --piece-black: #0f172a;
+  --piece-white: #f8fafc;
+  --piece-border: rgba(226, 232, 240, 0.45);
 
-  /* 阴影 */
-  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
-  --shadow-xl: 0 20px 60px rgba(0, 0, 0, 0.5);
-  --shadow-inner: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+  --shadow-xs: 0 2px 6px rgba(0, 0, 0, 0.2);
+  --shadow-sm: 0 10px 24px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 18px 34px rgba(0, 0, 0, 0.34);
+  --shadow-lg: 0 30px 70px rgba(0, 0, 0, 0.44);
 }
 
-/* ==================== 主题切换过渡 ==================== */
+[data-theme="dark"] html {
+  color-scheme: dark;
+}
+
+[data-theme="dark"] body {
+  background:
+    radial-gradient(circle at 14% 14%, rgba(59, 130, 246, 0.17), transparent 45%),
+    radial-gradient(circle at 85% 82%, rgba(20, 184, 166, 0.13), transparent 42%),
+    linear-gradient(140deg, var(--bg-page) 0%, var(--bg-page-alt) 58%, #111d34 100%);
+}
+
+[data-theme="dark"] .ambient-grid {
+  opacity: 0.22;
+}
+
+[data-theme="dark"] .orb-a {
+  background: radial-gradient(circle at 30% 30%, rgba(59, 130, 246, 0.37), rgba(59, 130, 246, 0.04));
+}
+
+[data-theme="dark"] .orb-b {
+  background: radial-gradient(circle at 50% 50%, rgba(20, 184, 166, 0.3), rgba(20, 184, 166, 0.04));
+}
+
+[data-theme="dark"] .orb-c {
+  background: radial-gradient(circle at 45% 35%, rgba(251, 146, 60, 0.2), rgba(251, 146, 60, 0.02));
+}
+
+[data-theme="dark"] .room-input,
+[data-theme="dark"] .form-group input,
+[data-theme="dark"] .search-box input,
+[data-theme="dark"] .copy-room-btn,
+[data-theme="dark"] .user-menu-btn,
+[data-theme="dark"] .mode-btn,
+[data-theme="dark"] .diff-btn,
+[data-theme="dark"] .theme-toggle,
+[data-theme="dark"] .tab-container,
+[data-theme="dark"] .friends-list,
+[data-theme="dark"] .friend-requests,
+[data-theme="dark"] .games-history,
+[data-theme="dark"] .search-results {
+  background: rgba(17, 29, 49, 0.86);
+}
+
+[data-theme="dark"] .friend-requests h4 {
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .stat-item,
+[data-theme="dark"] .user-info {
+  background: rgba(20, 35, 57, 0.86);
+}
+
+[data-theme="dark"] .modal {
+  background: rgba(2, 8, 23, 0.68);
+}
+
+[data-theme="dark"] .message-toast {
+  box-shadow: 0 16px 28px rgba(0, 0, 0, 0.46);
+}
+
 .container,
+.panel,
 .mode-btn,
 .diff-btn,
-.action-btn,
+.room-input,
+.copy-room-btn,
 .info-bar,
-.restart-btn,
-.theme-toggle {
-  transition: background-color var(--transition-normal),
-              border-color var(--transition-normal),
-              color var(--transition-normal),
-              box-shadow var(--transition-normal);
+.status-badge,
+.theme-toggle,
+.modal-content,
+.tab-container,
+.friend-item,
+.request-item,
+.game-item,
+.search-item,
+.stat-item,
+.user-menu-btn,
+.user-dropdown,
+.connection-status,
+.message-toast {
+  transition:
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 #canvas {
-  transition: background-color var(--transition-normal),
-              border-color var(--transition-normal),
-              box-shadow var(--transition-normal);
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }

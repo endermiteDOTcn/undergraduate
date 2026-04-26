@@ -1,298 +1,235 @@
-# 五子棋对战系统 v1.0.5
+# 五子棋在线对战系统
 
-基于 Node.js + 仓颉语言的混合架构五子棋游戏系统。
+基于 **Node.js + 仓颉语言混合架构** 的全功能五子棋游戏，支持本地双人、人机对战、好友联机三种模式，并集成完整的用户社交系统。
+
+---
+
+## 特性
+
+- **现代化前端重构（v2.1.0）**：全新玻璃拟态界面、动态环境背景、卡片化布局、状态徽章与细节动效（过渡/浮动/提示）
+- **好友系统**：搜索用户、发送好友请求、实时在线状态同步、向好友发起对战邀请
+- **战绩记录**：每局游戏自动保存，追踪胜/负/平场次及 ELO 评分变化，支持历史对局回顾
+- **自动登录**：JWT 令牌持久化至 localStorage，7天免重新登录，刷新页面自动恢复登录状态
+- **响应式设计**：三级断点（1024px / 767px / 480px）自适应布局，棋盘 Canvas 动态缩放，支持触屏操作（按钮最小高度44px）
+- **亮/暗双主题**：跟随系统偏好或手动切换，主题偏好持久化
+- **实时游戏邀请**：社交 WebSocket 与游戏 WebSocket 双连接架构，邀请通知即时送达并弹出确认对话框
+- **服务器状态指示器**：右上角实时显示后端连接状态，每10秒心跳检测
+- **视觉化反馈增强**：落子高亮、现代化 toast 消息、统一邀请弹窗、房间号一键复制
+- **三档 AI 难度**：简单（贪心）/ 中等（攻防评分）/ 困难（必胜点检测+综合评估），由仓颉原生程序计算
+
+---
+
+## 关于本项目
+
+本项目由 **AI Agent**（Claude Code Sonnet 4.6 + 部分 DeepSeek V3.2）完成绝大多数编码工作；**人工**担任项目经理与测试工程师角色——负责需求定义、功能验收，以及定位浏览器端难以通过日志直接发现的 UI 交互 bug（如下拉菜单消失、邀请收不到等）并描述给 Agent 修复。
+
+---
 
 ## 技术栈
 
-- **前端**: HTML5 Canvas + 原生 JavaScript + Socket.IO Client
-- **后端**: Node.js + Express + Socket.IO
-- **游戏引擎**: 仓颉语言 (AI 算法 + 胜负判断)
+| 层次 | 技术 |
+|---|---|
+| 前端渲染 | 原生 HTML5 Canvas + 原生 JavaScript（ES6+）|
+| 前端通信 | Socket.IO Client 4 |
+| 前端样式 | 原生 CSS（设计令牌 + 玻璃拟态 + 响应式 + 动效系统）|
+| 后端框架 | Node.js + Express 4 |
+| 实时通信 | Socket.IO 4 |
+| 数据库 | SQLite3（`sqlite` + `sqlite3` Promise 封装）|
+| 认证 | JWT（jsonwebtoken，7天）+ bcrypt（cost=10）|
+| AI 引擎 | 仓颉语言（Cangjie）编译的原生可执行文件 |
 
-## 功能特性
+---
 
-### 1. 本地双人对战
-- 黑白双方轮流落子
-- 实时胜负判断
-- 支持重新开始
+## 架构概览
 
-### 2. 人机对战
-- 三种 AI 难度：
-  - **简单**: 随机落子策略
-  - **中等**: 攻防评分算法
-  - **困难**: 必胜点检测 + 高级评估
-- 玩家执黑先手，AI 执白
+```
+混合架构：Node.js（+Socket.IO）后端 × 仓颉语言 AI 引擎
 
-### 3. 联机对战
-- 房间系统（8位房间码）
-- 实时同步棋盘状态
-- 断线检测
+┌─────────────────────────────────────────────────────┐
+│                    浏览器（前端）                     │
+│                                                     │
+│  index.html + game.js                               │
+│  ├── auth-manager.js     用户认证 & 自动登录          │
+│  ├── friends-manager.js  好友关系 API                │
+│  ├── stats-manager.js    战绩数据                    │
+│  ├── profile-manager.js  个人主页 UI                 │
+│  └── theme-manager.js    亮/暗主题                   │
+│                                                     │
+│  双 WebSocket 连接：                                 │
+│    ① 游戏 Socket  ─── 落子 / 房间事件               │
+│    ② 社交 Socket  ─── 好友状态 / 游戏邀请            │
+└──────────────┬──────────────────┬───────────────────┘
+               │ HTTP REST API    │ Socket.IO
+               ▼                  ▼
+┌─────────────────────────────────────────────────────┐
+│                   Node.js 后端                       │
+│                                                     │
+│  Express HTTP API（10个端点）                        │
+│  Socket.IO 服务器                                    │
+│  SQLite 数据库（5张表）                               │
+│                                                     │
+│  每次落子 spawn 子进程 ──▶ 仓颉引擎（main）             │
+│                            ├── checkWin 胜负判断     │
+│                            └── aiMove  AI落子        │
+└─────────────────────────────────────────────────────┘
+```
 
-## 项目结构
+### 目录结构
 
 ```
 chess/
-├── frontend/                 # 前端服务
-│   ├── server.js            # Express 静态服务器 (端口 5467)
-│   ├── public/
-│   │   ├── index.html       # 游戏界面
-│   │   └── game.js          # 前端逻辑
-│   └── package.json
-│
-├── backend/                  # 后端服务
-│   ├── server.js            # WebSocket + HTTP API (端口 8647)
-│   ├── cangjie-engine/      # 仓颉游戏引擎
-│   │   ├── src/
-│   │   │   └── main.cj      # 游戏逻辑实现
-│   │   ├── target/
-│   │   │   └── release/
-│   │   │       └── bin/
-│   │   │           └── main.exe  # 编译后的可执行文件
-│   │   └── cjpm.toml
-│   └── package.json
-│
-├── start.bat                # Windows 启动脚本
-├── start.sh                 # Linux 启动脚本
-└── README.md
+├── TECH_DOC.md                   # 详细技术文档
+├── backend/                      # 后端服务
+│   ├── server.js                 # 主服务器（HTTP API + Socket.IO）
+│   ├── database.js               # SQLite 数据库模块
+│   ├── gomoku.db                 # SQLite 数据库文件
+│   └── cangjie-engine/           # 仓颉 AI 引擎
+│       ├── cjpm.toml             # 仓颉包管理配置
+│       └── src/main.cj           # 仓颉源码（胜负判断 + AI 三难度）
+└── frontend/                     # 前端服务
+    ├── server.js                 # Express 静态服务器（动态注入接口地址）
+    └── public/
+        ├── index.html            # 单页应用主页面
+        ├── game.js               # 核心游戏逻辑
+        ├── styles/
+        │   ├── main.css          # 主样式（设计令牌 + 组件 + 动效）
+        │   ├── themes.css        # 深浅主题变量与过渡
+        │   └── responsive.css    # 响应式布局（桌面/平板/移动端）
+        └── js/modules/
+            ├── auth-manager.js   # 用户认证 & 自动登录
+            ├── friends-manager.js
+            ├── stats-manager.js
+            ├── profile-manager.js
+            └── theme-manager.js
 ```
 
-## 快速开始
+---
 
-### 环境要求
+## 前端重构亮点（v2.1.0 / 2026-04-21）
 
-- Node.js >= 16.x
-- 仓颉编译器 (cjpm)
+- 全新首页结构：品牌区、控制区、状态区、棋盘舞台区分层，信息密度更清晰
+- 重构视觉体系：引入统一设计变量（颜色、间距、圆角、阴影、字体、动效曲线）
+- 深浅主题同步升级：亮暗主题保持一致语义与层级，不仅换色，整体对比与可读性同步优化
+- 交互体验升级：模式切换、按钮悬停、弹窗出现、消息提示均采用统一动效节奏
+- 棋盘反馈增强：最近一步落子高亮标记，强化对局可读性
+- 社交交互优化：邀请弹窗改为统一样式，消息提示统一为 Toast 组件
+- 联机易用性优化：新增“房间号复制”按钮，减少手动操作
 
-### Windows
+## 运行方式（当前环境）
 
-双击运行 `start.bat`
+后端服务已部署在 `https://api-chess.endermite.cn`，并已写入 `frontend/server.js`，本地开发只需运行前端：
 
-### Linux
-
-```bash
-chmod +x start.sh
-./start.sh
-```
-
-### 手动启动
-
-1. **编译仓颉引擎**
-```bash
-cd backend/cangjie-engine
-cjpm build
-cd ../..
-```
-
-2. **安装依赖**
-```bash
-cd backend && npm install && cd ..
-cd frontend && npm install && cd ..
-```
-
-3. **启动后端**
-```bash
-cd backend
-node server.js
-```
-
-4. **启动前端**（新终端）
 ```bash
 cd frontend
-node server.js
+npm install
+npm start
 ```
 
-5. **访问游戏**
-打开浏览器访问: http://localhost:5467
+默认访问：`http://localhost:5467`
 
-## 部署到生产环境
+---
 
-### 1. 修改域名配置
+## API 端点
 
-**前端配置** (`frontend/server.js`):
-```javascript
-const API_BASE_URL = "http://chess.endermite.cn"
-const WS_BASE_URL = "http://chess.endermite.cn"
-```
+### 用户认证
 
-**后端配置** (`backend/server.js`):
-```javascript
-const CANGJIE_EXECUTABLE = './cangjie-engine/target/release/bin/main'  // Linux
-```
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/auth/register` | 用户注册 |
+| POST | `/api/auth/login` | 用户登录，返回 JWT |
+| GET | `/api/auth/me` | 获取当前用户信息 |
 
-### 2. 编译 Linux 版本
+### 游戏
 
-在 Linux 服务器上重新编译仓颉引擎：
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/room/create` | 创建游戏房间（pvp 或 ai 模式）|
+| GET | `/api/games/history` | 获取游戏历史记录 |
+| GET | `/api/stats` | 获取用户统计数据（总场次、胜率、ELO）|
+
+### 好友
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/users/search?q=关键词` | 搜索用户 |
+| POST | `/api/friends/request` | 发送好友请求 |
+| POST | `/api/friends/respond` | 处理好友请求（接受/拒绝）|
+| GET | `/api/friends/list` | 获取好友列表（含在线状态）|
+| GET | `/api/friends/requests` | 获取待处理好友请求 |
+
+---
+
+## Socket.IO 事件
+
+### 客户端 → 服务器
+
+| 事件 | 参数 | 说明 |
+|---|---|---|
+| `authenticate` | `{ token }` | JWT 认证，认证后自动加入以 userId 命名的房间 |
+| `join` | `{ room, color }` | 加入游戏房间 |
+| `move` | `{ row, col }` | 落子（0–14）|
+| `restart` | — | 重置棋盘 |
+| `invite_friend` | `{ toUserId }` | 向好友发送游戏邀请 |
+| `respond_invite` | `{ inviteId, fromUserId, accept }` | 接受或拒绝邀请 |
+
+### 服务器 → 客户端
+
+| 事件 | 说明 |
+|---|---|
+| `authenticated` / `auth_error` | 认证结果 |
+| `waiting` | 等待第二名玩家（PVP 模式）|
+| `start` | 游戏开始，附初始棋盘和先手方 |
+| `state` | 棋盘状态更新（含 `gameOver`、`winner`）|
+| `opponentLeft` | 对手断开连接 |
+| `friend_status` | 好友在线状态变化 |
+| `game_invite` | 收到游戏邀请，弹出确认对话框 |
+| `invite_sent` | 邀请发送确认 |
+| `invite_accepted` / `invite_rejected` | 邀请响应结果 |
+
+---
+
+## 数据库设计
+
+SQLite 数据库（`backend/gomoku.db`），共5张表：
+
+| 表名 | 主要字段 | 说明 |
+|---|---|---|
+| `users` | id, username, password_hash, email, last_login | 用户基本信息 |
+| `friend_requests` | from_user_id, to_user_id, status | 好友请求（pending/accepted/rejected）|
+| `friendships` | user_id, friend_id | 双向好友关系 |
+| `games` | player1_id, player2_id, winner_id, board_state, game_mode | 游戏记录（棋盘以 JSON 存储）|
+| `user_stats` | user_id, total_games, wins, losses, draws, rating | ELO 评分及场次统计 |
+
+在线状态存储在内存 Map 中，不持久化；5分钟无活动自动标记为 `away`。
+
+---
+
+## 仓颉 AI 引擎
+
+仓颉语言（华为）编写，编译为独立可执行文件，通过 `spawn` 子进程调用，接收命令行 JSON 参数，输出 JSON 结果。
+
+**两个接口：**
+
 ```bash
-cd backend/cangjie-engine
-cjpm build
+# 胜负判断
+./main.exe checkWin '{"board":[...],"row":7,"col":7,"player":1}'
+# 返回: {"win": true}
+
+# AI 落子
+./main.exe aiMove '{"board":[...],"difficulty":3}'
+# 返回: {"row": 7, "col": 7}
 ```
 
-### 3. 使用 PM2 管理进程
+**AI 难度：**
 
-```bash
-# 安装 PM2
-npm install -g pm2
+- **简单**：优先中心，找邻近空位（贪心）
+- **中等**：全盘评分，取 `攻击分 + 防守分×2` 最大值
+- **困难**：必胜点优先检测 → 阻断对手必胜点 → `攻击分×3 + 防守分×2` 综合评估
 
-# 启动后端
-cd backend
-pm2 start server.js --name gomoku-backend
+---
 
-# 启动前端
-cd frontend
-pm2 start server.js --name gomoku-frontend
+## 版本信息
 
-# 保存配置
-pm2 save
-pm2 startup
-```
-
-### 4. Nginx 反向代理
-
-```nginx
-server {
-    listen 80;
-    server_name chess.endermite.cn;
-
-    # 前端静态资源
-    location / {
-        proxy_pass http://localhost:5467;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_cache_bypass $http_upgrade;
-    }
-
-    # 后端 API 和 WebSocket
-    location /api/ {
-        proxy_pass http://localhost:8647;
-    }
-
-    location /socket.io/ {
-        proxy_pass http://localhost:8647;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-    }
-}
-```
-
-## API 文档
-
-### HTTP API
-
-#### 创建房间
-```
-POST /api/room/create
-Content-Type: application/json
-
-{
-  "mode": "pvp" | "ai",
-  "difficulty": 1 | 2 | 3  // AI 模式时有效
-}
-
-Response:
-{
-  "success": true,
-  "roomId": "562EE556"
-}
-```
-
-### WebSocket 事件
-
-#### 客户端 -> 服务器
-
-- `join`: 加入房间
-  ```javascript
-  socket.emit('join', { room: 'ROOM_ID', color: 'black' | 'white' })
-  ```
-
-- `move`: 落子
-  ```javascript
-  socket.emit('move', { row: 7, col: 7 })
-  ```
-
-- `restart`: 重新开始
-  ```javascript
-  socket.emit('restart')
-  ```
-
-#### 服务器 -> 客户端
-
-- `waiting`: 等待对手加入
-- `start`: 游戏开始
-  ```javascript
-  { board: Array<Array<number>>, currentPlayer: 1 | 2 }
-  ```
-
-- `state`: 棋盘状态更新
-  ```javascript
-  {
-    board: Array<Array<number>>,
-    currentPlayer: 1 | 2,
-    gameOver: boolean,
-    winner?: 0 | 1 | 2  // 0=平局, 1=黑方, 2=白方
-  }
-  ```
-
-- `error`: 错误信息
-- `disconnect`: 对手断开连接
-
-## 仓颉引擎接口
-
-### checkWin - 胜负判断
-```bash
-./main.exe checkWin '{"board":[[...]],"row":7,"col":7,"player":1}'
-
-Response:
-{"win": true | false}
-```
-
-### aiMove - AI 落子
-```bash
-./main.exe aiMove '{"board":[[...]],"difficulty":2}'
-
-Response:
-{"row": 7, "col": 7}
-```
-
-## 开发说明
-
-### 前端修改
-- 修改 `frontend/public/game.js` 和 `index.html`
-- 无需重启，刷新浏览器即可
-
-### 后端修改
-- 修改 `backend/server.js`
-- 重启 Node.js 服务
-
-### 仓颉引擎修改
-- 修改 `backend/cangjie-engine/src/main.cj`
-- 重新编译: `cd backend/cangjie-engine && cjpm build`
-- 重启后端服务
-
-## 常见问题
-
-### 1. 端口被占用
-修改 `frontend/server.js` 和 `backend/server.js` 中的 `PORT` 常量
-
-### 2. 仓颉编译失败
-确保已安装仓颉编译器: `cjpm --version`
-
-### 3. WebSocket 连接失败
-检查防火墙是否开放 8647 端口
-
-## 版本历史
-
-- **v1.0.5** (2026-04-14)
-  - 初始版本
-  - 实现三种游戏模式
-  - 混合架构：Node.js + 仓颉
-
-## 许可证
-
-MIT License
-
-## 作者
-
-开发者: [Your Name]
-联系方式: [Your Email]
+- **当前版本**：v2.1.0
+- **最后更新**：2026-04-21
+- **详细技术文档**：见 [TECH_DOC.md](./TECH_DOC.md)

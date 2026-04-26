@@ -13,6 +13,9 @@ let gameOver = false
 let myColor = null  // 联机模式下我的颜色
 let roomId = null
 let socket = null
+let lastMove = null
+let onlineGameStarted = false
+let lastOnlineHintAt = 0
 
 // ==================== 用户界面初始化 ====================
 function initUserInterface() {
@@ -88,25 +91,76 @@ function initUserInterface() {
 
     // 用户下拉菜单交互优化（解决悬停消失问题）
     const userMenu = document.querySelector('.user-menu')
+    const userMenuBtn = document.getElementById('userMenuBtn')
     const userDropdown = document.getElementById('userDropdown')
     let dropdownTimer = null
 
     if (userMenu && userDropdown) {
-        userMenu.addEventListener('mouseenter', () => {
+        const showDropdown = () => {
             if (dropdownTimer) {
                 clearTimeout(dropdownTimer)
                 dropdownTimer = null
             }
             userDropdown.classList.add('show')
+            userMenuBtn?.setAttribute('aria-expanded', 'true')
+        }
+
+        const hideDropdown = () => {
+            userDropdown.classList.remove('show')
+            userMenuBtn?.setAttribute('aria-expanded', 'false')
+        }
+
+        const hideDropdownDelay = () => {
+            dropdownTimer = setTimeout(() => {
+                hideDropdown()
+                dropdownTimer = null
+            }, 300) // 300毫秒延迟，让用户有时间移动到下拉菜单
+        }
+
+        userMenu.addEventListener('mouseenter', () => {
+            showDropdown()
         })
 
         userMenu.addEventListener('mouseleave', () => {
-            dropdownTimer = setTimeout(() => {
-                userDropdown.classList.remove('show')
-                dropdownTimer = null
-            }, 300) // 300毫秒延迟，让用户有时间移动到下拉菜单
+            hideDropdownDelay()
         })
+
+        // 支持点击展开/收起（触控设备与非悬停场景）
+        userMenuBtn?.addEventListener('click', (e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            if (userDropdown.classList.contains('show')) {
+                hideDropdown()
+            } else {
+                showDropdown()
+            }
+        })
+
+        // 点击菜单项后收起菜单
+        userDropdown.addEventListener('click', () => {
+            hideDropdown()
+        })
+
+        // 点击菜单外部时收起
+        document.addEventListener('click', (e) => {
+            if (!userMenu.contains(e.target)) {
+                hideDropdown()
+            }
+        })
+
+        userMenuBtn?.setAttribute('aria-haspopup', 'true')
+        userMenuBtn?.setAttribute('aria-expanded', 'false')
+        userMenuBtn?.setAttribute('aria-controls', 'userDropdown')
     }
+
+    // 菜单项点击后，统一关闭（避免停留）
+    ;['profileLink', 'friendsLink', 'statsLink', 'logoutLink'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('click', () => {
+            const dropdown = document.getElementById('userDropdown')
+            dropdown?.classList.remove('show')
+            document.getElementById('userMenuBtn')?.setAttribute('aria-expanded', 'false')
+        })
+    })
 }
 
 // 更新用户界面显示
@@ -230,6 +284,10 @@ const roomInput = document.getElementById('roomInput')
 const createRoomBtn = document.getElementById('createRoomBtn')
 const joinRoomBtn = document.getElementById('joinRoomBtn')
 const connectionStatus = document.getElementById('connectionStatus')
+const modeBadge = document.getElementById('modeBadge')
+const difficultyBadge = document.getElementById('difficultyBadge')
+const copyRoomBtn = document.getElementById('copyRoomBtn')
+const toastContainer = document.getElementById('toastContainer')
 
 // ==================== 响应式Canvas ====================
 function updateCanvasSize() {
@@ -268,6 +326,59 @@ window.addEventListener('resize', updateCanvasSize)
 // 监听主题变化（更新棋盘颜色）
 document.addEventListener('themechange', updateCanvasSize)
 
+function setRestartButtonVisible(visible) {
+    restartBtn.style.display = visible ? 'inline-flex' : 'none'
+}
+
+function updateStatusBadges() {
+    if (modeBadge) {
+        const modeMap = {
+            local: '本地双人',
+            ai: '人机对战',
+            online: '联机对战'
+        }
+        modeBadge.textContent = `模式：${modeMap[gameMode] || '未知'}`
+    }
+
+    if (difficultyBadge) {
+        if (gameMode === 'ai') {
+            const difficultyMap = { 1: '简单', 2: '中等', 3: '困难' }
+            difficultyBadge.textContent = `难度：${difficultyMap[aiDifficulty] || '简单'}`
+            difficultyBadge.classList.remove('is-hidden')
+        } else {
+            difficultyBadge.classList.add('is-hidden')
+        }
+    }
+}
+
+function isOnlineReadyToPlay() {
+    return (
+        gameMode === 'online' &&
+        !!roomId &&
+        !!myColor &&
+        !!socket &&
+        socket.connected &&
+        onlineGameStarted
+    )
+}
+
+function findLatestMove(previousBoard, nextBoard) {
+    if (!Array.isArray(previousBoard) || !Array.isArray(nextBoard)) return null
+    if (previousBoard.length !== BOARD_SIZE || nextBoard.length !== BOARD_SIZE) return null
+
+    const changes = []
+    for (let row = 0; row < BOARD_SIZE; row++) {
+        for (let col = 0; col < BOARD_SIZE; col++) {
+            const prev = previousBoard[row]?.[col]
+            const next = nextBoard[row]?.[col]
+            if (prev !== next && next !== EMPTY) {
+                changes.push({ row, col, color: next })
+            }
+        }
+    }
+    return changes.length > 0 ? changes[changes.length - 1] : null
+}
+
 // ==================== 初始化 ====================
 function initBoard() {
     // 确保Canvas尺寸正确
@@ -280,6 +391,7 @@ function initBoard() {
             board[i][j] = EMPTY
         }
     }
+    lastMove = null
     currentPlayer = BLACK
     gameOver = false
     drawBoard()
@@ -323,18 +435,45 @@ function drawBoard() {
             }
         }
     }
+
+    if (lastMove) {
+        drawLastMoveMarker(lastMove.row, lastMove.col, lastMove.color)
+    }
 }
 
 function drawPiece(row, col, color) {
     const x = CELL_SIZE + col * CELL_SIZE
     const y = CELL_SIZE + row * CELL_SIZE
+    const styles = getComputedStyle(document.documentElement)
+    const blackColor = styles.getPropertyValue('--piece-black').trim() || '#111827'
+    const whiteColor = styles.getPropertyValue('--piece-white').trim() || '#f8fafc'
+    const borderColor = styles.getPropertyValue('--piece-border').trim() || 'rgba(17,24,39,0.35)'
+
     ctx.beginPath()
     ctx.arc(x, y, CELL_SIZE * 0.4, 0, Math.PI * 2)
-    ctx.fillStyle = color === BLACK ? '#000' : '#fff'
+    ctx.fillStyle = color === BLACK ? blackColor : whiteColor
     ctx.fill()
-    ctx.strokeStyle = '#333'
+    ctx.strokeStyle = borderColor
     ctx.lineWidth = 2
     ctx.stroke()
+}
+
+function drawLastMoveMarker(row, col, color) {
+    const x = CELL_SIZE + col * CELL_SIZE
+    const y = CELL_SIZE + row * CELL_SIZE
+
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(x, y, CELL_SIZE * 0.16, 0, Math.PI * 2)
+    ctx.fillStyle = color === BLACK ? 'rgba(255,255,255,0.92)' : 'rgba(0,0,0,0.86)'
+    ctx.fill()
+
+    ctx.beginPath()
+    ctx.arc(x, y, CELL_SIZE * 0.2, 0, Math.PI * 2)
+    ctx.strokeStyle = 'rgba(249,115,22,0.95)'
+    ctx.lineWidth = Math.max(1.5, CELL_SIZE * 0.045)
+    ctx.stroke()
+    ctx.restore()
 }
 
 function checkWin(row, col, player) {
@@ -361,8 +500,13 @@ function checkWin(row, col, player) {
 function makeMove(row, col) {
     if (gameOver || board[row][col] !== EMPTY) return false
 
-    // 联机模式检查轮次
-    if (gameMode === 'online' && myColor !== null) {
+    // 联机模式：必须已连接房间并开局
+    if (gameMode === 'online') {
+        if (!isOnlineReadyToPlay()) {
+            return false
+        }
+
+        // 联机模式检查轮次
         if ((currentPlayer === BLACK && myColor !== 'black') ||
             (currentPlayer === WHITE && myColor !== 'white')) {
             return false
@@ -370,13 +514,14 @@ function makeMove(row, col) {
     }
 
     board[row][col] = currentPlayer
+    lastMove = { row, col, color: currentPlayer }
     drawBoard()
 
     if (checkWin(row, col, currentPlayer)) {
         gameOver = true
         const winner = currentPlayer === BLACK ? '黑方' : '白方'
         infoBar.textContent = `${winner}获胜！`
-        restartBtn.style.display = 'block'
+        setRestartButtonVisible(true)
         return true
     }
 
@@ -394,7 +539,7 @@ function makeMove(row, col) {
     if (full) {
         gameOver = true
         infoBar.textContent = '平局！'
-        restartBtn.style.display = 'block'
+        setRestartButtonVisible(true)
         return true
     }
 
@@ -423,56 +568,55 @@ function updateInfo() {
 
 // 显示消息提示（替代alert）
 function showMessage(message, type = 'info') {
-    // 创建消息元素
-    const messageEl = document.createElement('div')
-    messageEl.className = `message-toast ${type}`
-    messageEl.textContent = message
-    messageEl.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        padding: 12px 16px;
-        border-radius: 4px;
-        color: white;
-        background-color: ${type === 'error' ? '#f44336' : type === 'success' ? '#4caf50' : '#2196f3'};
-        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
-        z-index: 9999;
-        opacity: 0;
-        transform: translateX(100%);
-        transition: opacity 0.3s, transform 0.3s;
-    `
+    const iconMap = {
+        info: 'i',
+        success: '✓',
+        error: '!'
+    }
 
-    document.body.appendChild(messageEl)
+    const toastEl = document.createElement('div')
+    toastEl.className = `message-toast ${type}`
 
-    // 触发动画
+    const iconEl = document.createElement('span')
+    iconEl.className = 'toast-icon'
+    iconEl.textContent = iconMap[type] || 'i'
+
+    const textEl = document.createElement('span')
+    textEl.className = 'toast-text'
+    textEl.textContent = message
+
+    toastEl.appendChild(iconEl)
+    toastEl.appendChild(textEl)
+
+    const container = toastContainer || document.body
+    container.appendChild(toastEl)
+
     setTimeout(() => {
-        messageEl.style.opacity = '1'
-        messageEl.style.transform = 'translateX(0)'
-    }, 10)
-
-    // 自动移除
-    setTimeout(() => {
-        messageEl.style.opacity = '0'
-        messageEl.style.transform = 'translateX(100%)'
+        toastEl.classList.add('toast-leaving')
         setTimeout(() => {
-            if (messageEl.parentNode) {
-                document.body.removeChild(messageEl)
+            if (toastEl.parentNode) {
+                toastEl.parentNode.removeChild(toastEl)
             }
-        }, 300)
+        }, 220)
     }, 3000)
 }
 
 // ==================== 本地双人模式 ====================
 function startLocalMode() {
+    onlineGameStarted = false
     initBoard()
     infoBar.textContent = '黑方先手'
-    restartBtn.style.display = 'none'
+    setRestartButtonVisible(false)
+    updateStatusBadges()
 }
 
 // ==================== 人机模式 ====================
 async function startAIMode() {
     if (socket) { socket.disconnect(); socket = null }
+    onlineGameStarted = false
     myColor = 'black'
+    updateStatusBadges()
+    setRestartButtonVisible(false)
 
     try {
         const response = await fetch(`${API_BASE_URL}/api/room/create`, {
@@ -487,6 +631,7 @@ async function startAIMode() {
             path: "/socket.io/",
             transports: ["websocket", "polling"]
         })
+        attachSocketStatusEvents(socket)
         initSocialEvents()
 
         socket.on('connect', () => {
@@ -506,11 +651,15 @@ async function startAIMode() {
         socket.on('start', () => {
             initBoard()
             infoBar.textContent = '你执黑，先手'
-            restartBtn.style.display = 'none'
+            setRestartButtonVisible(false)
         })
 
         socket.on('state', (msg) => {
+            const detectedMove = findLatestMove(board, msg.board)
             board = msg.board
+            if (detectedMove) {
+                lastMove = detectedMove
+            }
             currentPlayer = msg.currentPlayer  // 1=黑 2=白
             drawBoard()
 
@@ -523,7 +672,7 @@ async function startAIMode() {
                 } else {
                     infoBar.textContent = 'AI赢了！'
                 }
-                restartBtn.style.display = 'block'
+                setRestartButtonVisible(true)
                 // 游戏结束，刷新统计数据（如果用户已登录）
                 if (window.authManager?.isAuthenticated) {
                     window.statsManager.getStats().then(result => {
@@ -535,6 +684,7 @@ async function startAIMode() {
                 }
             } else {
                 gameOver = false
+                setRestartButtonVisible(false)
                 infoBar.textContent = currentPlayer === BLACK ? '你的回合（黑方）' : 'AI思考中...'
             }
         })
@@ -565,6 +715,7 @@ async function createRoom() {
     }
 
     try {
+        onlineGameStarted = false
         const response = await fetch(`${API_BASE_URL}/api/room/create`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -594,11 +745,13 @@ async function joinRoom() {
         return
     }
     roomId = rid
+    onlineGameStarted = false
     infoBar.textContent = '正在加入房间...'
     connectWebSocket('white')
 }
 
 function connectWebSocket(color) {
+    onlineGameStarted = false
     myColor = color
     // 使用socket.io连接
     socket = io(WS_BASE_URL, {
@@ -606,6 +759,7 @@ function connectWebSocket(color) {
         transports: ["websocket", "polling"],
         query: { room: roomId, color: color }
     })
+    attachSocketStatusEvents(socket)
     initSocialEvents()
 
     socket.on('connect', () => {
@@ -630,20 +784,28 @@ function connectWebSocket(color) {
 
     socket.on('disconnect', (reason) => {
         console.log('Socket.IO已断开:', reason)
+        onlineGameStarted = false
     })
 
     socket.on('waiting', () => {
+        onlineGameStarted = false
         infoBar.textContent = `房间号：${roomId}，等待对手加入...`
     })
 
     socket.on('start', () => {
+        onlineGameStarted = true
         initBoard()
         infoBar.textContent = '游戏开始！'
+        setRestartButtonVisible(false)
         updateInfo()
     })
 
     socket.on('state', (msg) => {
+        const detectedMove = findLatestMove(board, msg.board)
         board = msg.board
+        if (detectedMove) {
+            lastMove = detectedMove
+        }
         currentPlayer = msg.currentPlayer  // 1=黑 2=白
         drawBoard()
 
@@ -657,7 +819,7 @@ function connectWebSocket(color) {
                              (msg.winner === WHITE && myColor === 'white')
                 infoBar.textContent = isMe ? `你赢了！（${winnerName}）` : `${winnerName}获胜！`
             }
-            restartBtn.style.display = 'block'
+            setRestartButtonVisible(true)
             // 游戏结束，刷新统计数据（如果用户已登录）
             if (window.authManager?.isAuthenticated) {
                 window.statsManager.getStats().then(result => {
@@ -669,11 +831,13 @@ function connectWebSocket(color) {
             }
         } else {
             gameOver = false
+            setRestartButtonVisible(false)
             updateInfo()
         }
     })
 
     socket.on('opponentLeft', () => {
+        onlineGameStarted = false
         infoBar.textContent = '对手已断开连接'
         gameOver = true
     })
@@ -709,6 +873,15 @@ canvas.addEventListener('click', (e) => {
             }
         }
     } else if (gameMode === 'online') {
+        if (!isOnlineReadyToPlay()) {
+            const now = Date.now()
+            if (now - lastOnlineHintAt > 1200) {
+                showMessage('请先创建或加入房间，并等待游戏开始', 'info')
+                lastOnlineHintAt = now
+            }
+            return
+        }
+
         if (makeMove(row, col)) {
             sendMove(row, col)
         }
@@ -723,12 +896,14 @@ document.querySelectorAll('.mode-btn').forEach(btn => {
         gameMode = btn.dataset.mode
 
         difficultySelector.style.display = gameMode === 'ai' ? 'flex' : 'none'
-        roomSection.style.display = gameMode === 'online' ? 'block' : 'none'
+        roomSection.style.display = gameMode === 'online' ? 'grid' : 'none'
+        updateStatusBadges()
 
         if (socket) {
             socket.disconnect()
             socket = null
         }
+        onlineGameStarted = false
         myColor = null
         roomId = null
 
@@ -739,6 +914,7 @@ document.querySelectorAll('.mode-btn').forEach(btn => {
         } else {
             initBoard()
             infoBar.textContent = '创建或加入房间开始游戏'
+            setRestartButtonVisible(false)
         }
     })
 })
@@ -749,16 +925,32 @@ document.querySelectorAll('.diff-btn').forEach(btn => {
         document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'))
         btn.classList.add('active')
         aiDifficulty = parseInt(btn.dataset.diff)
+        updateStatusBadges()
     })
 })
 
 createRoomBtn.addEventListener('click', createRoom)
 joinRoomBtn.addEventListener('click', joinRoom)
+copyRoomBtn?.addEventListener('click', async () => {
+    const roomCode = roomInput.value.trim()
+    if (!roomCode) {
+        showMessage('当前没有可复制的房间号', 'error')
+        return
+    }
+
+    try {
+        await navigator.clipboard.writeText(roomCode)
+        showMessage('房间号已复制', 'success')
+    } catch (error) {
+        showMessage('复制失败，请手动复制', 'error')
+    }
+})
 
 restartBtn.addEventListener('click', () => {
     if (gameMode === 'online' && socket) {
         socket.emit('restart')
         gameOver = false // 重置游戏状态
+        setRestartButtonVisible(false)
     } else {
         if (gameMode === 'local') startLocalMode()
         else if (gameMode === 'ai') startAIMode()
@@ -769,6 +961,8 @@ restartBtn.addEventListener('click', () => {
 updateCanvasSize() // 初始设置Canvas大小
 initBoard()
 infoBar.textContent = '黑方先手'
+setRestartButtonVisible(false)
+updateStatusBadges()
 
 // 初始化用户界面
 initUserInterface()
@@ -790,21 +984,23 @@ function initConnectionStatus() {
 
     // 每10秒检查一次
     setInterval(checkServerConnection, 10000)
+}
 
-    // 监听socket连接状态变化
-    if (socket) {
-        socket.on('connect', () => {
-            updateConnectionStatus('connected', '已连接')
-        })
-        socket.on('disconnect', () => {
-            updateConnectionStatus('disconnected', '连接断开')
-        })
-    }
+function attachSocketStatusEvents(targetSocket) {
+    if (!targetSocket) return
+
+    targetSocket.on('connect', () => {
+        updateConnectionStatus('connected', '实时连接已建立')
+    })
+
+    targetSocket.on('disconnect', () => {
+        updateConnectionStatus('disconnected', '实时连接断开')
+    })
 }
 
 async function checkServerConnection() {
     try {
-        // 尝试访问一个简单的API端点
+        // 使用不需要认证且无副作用的端点做健康检查
         const response = await fetch(`${API_BASE_URL}/api/room/create`, {
             method: 'HEAD',
             mode: 'cors',
@@ -815,7 +1011,7 @@ async function checkServerConnection() {
         } else {
             updateConnectionStatus('disconnected', '服务器错误')
         }
-    } catch (error) {
+    } catch (_error) {
         updateConnectionStatus('disconnected', '服务器离线')
     }
 }

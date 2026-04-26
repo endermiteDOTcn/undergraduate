@@ -129,91 +129,45 @@ class AuthManager {
 
     // 显示游戏邀请对话框
     showInviteDialog(inviteId, fromUserId, fromUsername, callback) {
-        // 创建对话框元素
         const dialog = document.createElement('div')
         dialog.className = 'invite-dialog'
-        dialog.style.cssText = `
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.5);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            z-index: 10000;
+        dialog.innerHTML = `
+            <div class="invite-content">
+                <h3 class="invite-title">好友邀请</h3>
+                <p class="invite-desc">收到来自 <strong class="invite-from-user"></strong> 的游戏邀请，是否立即开始对局？</p>
+                <div class="invite-actions">
+                    <button class="invite-action-btn accept" data-action="accept" type="button">接受</button>
+                    <button class="invite-action-btn reject" data-action="reject" type="button">拒绝</button>
+                </div>
+            </div>
         `
 
-        const content = document.createElement('div')
-        content.className = 'invite-content'
-        content.style.cssText = `
-            background-color: white;
-            border-radius: 8px;
-            padding: 24px;
-            max-width: 400px;
-            width: 90%;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
-            text-align: center;
-        `
+        document.body.appendChild(dialog)
 
-        const message = document.createElement('p')
-        message.textContent = `收到来自 ${fromUsername} 的游戏邀请，是否接受？`
-        message.style.cssText = `
-            margin: 0 0 20px 0;
-            font-size: 16px;
-            line-height: 1.5;
-            color: #333;
-        `
+        const fromUserEl = dialog.querySelector('.invite-from-user')
+        if (fromUserEl) {
+            fromUserEl.textContent = fromUsername
+        }
 
-        const buttonContainer = document.createElement('div')
-        buttonContainer.style.cssText = `
-            display: flex;
-            gap: 12px;
-            justify-content: center;
-        `
+        const acceptButton = dialog.querySelector('[data-action="accept"]')
+        const rejectButton = dialog.querySelector('[data-action="reject"]')
 
-        const acceptButton = document.createElement('button')
-        acceptButton.textContent = '接受'
-        acceptButton.style.cssText = `
-            padding: 10px 24px;
-            background-color: #4caf50;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            font-size: 16px;
-            cursor: pointer;
-            flex: 1;
-        `
-        acceptButton.addEventListener('click', () => {
+        acceptButton?.addEventListener('click', () => {
             document.body.removeChild(dialog)
             callback(true)
         })
 
-        const rejectButton = document.createElement('button')
-        rejectButton.textContent = '拒绝'
-        rejectButton.style.cssText = `
-            padding: 10px 24px;
-            background-color: #f44336;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            font-size: 16px;
-            cursor: pointer;
-            flex: 1;
-        `
-        rejectButton.addEventListener('click', () => {
+        rejectButton?.addEventListener('click', () => {
             document.body.removeChild(dialog)
             callback(false)
         })
 
-        buttonContainer.appendChild(acceptButton)
-        buttonContainer.appendChild(rejectButton)
-
-        content.appendChild(message)
-        content.appendChild(buttonContainer)
-        dialog.appendChild(content)
-        document.body.appendChild(dialog)
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog) {
+                document.body.removeChild(dialog)
+                callback(false)
+            }
+        })
     }
 
     // 连接社交WebSocket

@@ -3,6 +3,7 @@
 class ProfileManager {
     constructor() {
         this.modal = document.getElementById('profileModal')
+        this.loadingOverlay = document.getElementById('profileLoadingOverlay')
         this.initEventListeners()
     }
 
@@ -15,7 +16,7 @@ class ProfileManager {
 
         // 刷新数据按钮
         document.getElementById('refreshStats')?.addEventListener('click', () => {
-            this.loadUserData()
+            this.reloadUserData()
         })
 
         // 选项卡切换
@@ -50,44 +51,83 @@ class ProfileManager {
         }
 
         this.modal.classList.add('active')
-        await this.loadUserData()
+        await this.reloadUserData()
     }
 
     // 隐藏个人主页
     hide() {
+        this.setLoadingState(false)
         this.modal.classList.remove('active')
+    }
+
+    // 带loading状态的统一刷新入口
+    async reloadUserData() {
+        if (!window.authManager.isAuthenticated) return
+
+        this.setLoadingState(true)
+        try {
+            await this.loadUserData()
+        } finally {
+            this.setLoadingState(false)
+        }
+    }
+
+    // 控制个人主页loading状态
+    setLoadingState(isLoading) {
+        this.modal?.classList.toggle('loading', isLoading)
+
+        if (this.loadingOverlay) {
+            this.loadingOverlay.classList.toggle('active', isLoading)
+            this.loadingOverlay.setAttribute('aria-hidden', isLoading ? 'false' : 'true')
+        }
+
+        const refreshBtn = document.getElementById('refreshStats')
+        if (refreshBtn) {
+            refreshBtn.disabled = isLoading
+        }
     }
 
     // 加载用户数据
     async loadUserData() {
         if (!window.authManager.isAuthenticated) return
 
-        // 加载统计数据
-        const statsResult = await window.statsManager.getStats()
+        // 先显示骨架文案，让用户知道在加载
+        document.getElementById('profileUsername').textContent = window.authManager.username || '加载中...'
+        document.getElementById('friendsList').innerHTML = '<div class="text-center">加载中...</div>'
+        document.getElementById('friendRequestsList').innerHTML = '<div class="text-center">加载中...</div>'
+        document.getElementById('gamesHistory').innerHTML = '<div class="text-center">加载中...</div>'
+
+        const [statsResult, friendsResult, requestsResult, gamesResult] = await Promise.all([
+            window.statsManager.getStats(),
+            window.friendsManager.getFriends(),
+            window.friendsManager.getFriendRequests(),
+            window.statsManager.getGamesHistory()
+        ])
+
         if (statsResult.success) {
             this.updateStats(statsResult.stats)
         }
-
-        // 加载好友列表
-        const friendsResult = await window.friendsManager.getFriends()
         if (friendsResult.success) {
             this.updateFriendsList(friendsResult.friends)
+        } else {
+            this.updateFriendsList([])
         }
-
-        // 加载好友请求
-        const requestsResult = await window.friendsManager.getFriendRequests()
         if (requestsResult.success) {
             this.updateFriendRequests(requestsResult.requests)
+        } else {
+            this.updateFriendRequests([])
         }
-
-        // 加载游戏记录
-        const gamesResult = await window.statsManager.getGamesHistory()
         if (gamesResult.success) {
             this.updateGamesHistory(gamesResult.games)
+        } else {
+            this.updateGamesHistory([])
         }
 
-        // 更新用户名
-        document.getElementById('profileUsername').textContent = window.authManager.username
+        if (!statsResult.success && !friendsResult.success && !requestsResult.success && !gamesResult.success) {
+            if (typeof showMessage === 'function') {
+                showMessage('个人数据加载失败，请稍后重试', 'error')
+            }
+        }
     }
 
     // 更新统计数据
@@ -281,7 +321,7 @@ class ProfileManager {
             } else {
                 alert(`已${accept ? '同意' : '拒绝'}好友请求`)
             }
-            this.loadUserData() // 刷新数据
+            this.reloadUserData() // 刷新数据
         } else {
             if (typeof showMessage === 'function') {
                 showMessage(`处理失败: ${result.error}`, 'error')

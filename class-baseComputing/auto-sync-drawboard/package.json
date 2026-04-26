@@ -1,0 +1,14 @@
+{
+  "name": "auto-sync-drawboard",
+  "version": "0.0.1",
+  "description": "Collaborative whiteboard and sync-algorithm demo cockpit (REST polling, long polling, WebSocket, lock/CRDT/OT).",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "express": "^4.22.1",
+    "socket.io": "^4.8.3"
+  }
+}

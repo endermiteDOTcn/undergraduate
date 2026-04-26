@@ -1,7 +1,7 @@
 // ==================== 全局配置 ====================
 // 生产环境直接修改这里
-const API_BASE_URL = "http://localhost:8647"
-const WS_BASE_URL = "http://localhost:8647"
+const API_BASE_URL = "https://api-chess.endermite.cn"
+const WS_BASE_URL = "https://api-chess.endermite.cn"
 
 const express = require('express')
 const path = require('path')
@@ -17,5 +17,5 @@ app.get('/config.js', (req, res) => {
 
 const PORT = 5467
 app.listen(PORT, () => {
-    console.log(`前端服务: http://localhost:${PORT}`)
+    console.log(`前端服务: localhosts:5467`)
 })

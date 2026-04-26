@@ -1,0 +1,130 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>实时协同画板</title>
+  <link rel="stylesheet" href="/public/css/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>实时协同画板</h1>
+        <p id="boardInfoText">Rev 0</p>
+      </div>
+
+      <div class="top-actions">
+        <div class="connection-pill" id="socketStatusPill">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="socketStatusText">连接中</span>
+        </div>
+
+        <label class="nickname-wrap" for="nicknameInput">
+          <input id="nicknameInput" type="text" maxlength="24" placeholder="昵称" />
+        </label>
+        <button id="saveNicknameBtn" class="ghost-btn" type="button">确定</button>
+
+        <span id="roleBadge" class="role-badge">访客</span>
+        <button id="adminActionBtn" class="accent-btn" type="button">管理员登录</button>
+      </div>
+    </header>
+
+    <main class="layout" id="layoutRoot">
+      <section class="board-stage">
+        <div class="toolbar">
+          <div class="tool-row">
+            <button id="penBtn" class="tool-btn is-active" type="button">画笔</button>
+            <button id="eraserBtn" class="tool-btn" type="button">橡皮</button>
+          </div>
+
+          <label class="tool-field" for="colorInput">
+            <span>颜色</span>
+            <input id="colorInput" type="color" value="#3B82F6" />
+          </label>
+
+          <label class="tool-field" for="sizeRange">
+            <span>线宽 <strong id="sizeValue">4</strong>px</span>
+            <input id="sizeRange" type="range" min="1" max="40" value="4" />
+          </label>
+
+          <button id="clearBoardBtn" class="danger-btn" type="button" data-admin-only>清空</button>
+          <button id="saveBoardBtn" class="ghost-btn" type="button">导出</button>
+        </div>
+
+        <div id="canvasBox" class="canvas-box">
+          <canvas id="board"></canvas>
+        </div>
+      </section>
+
+      <aside class="cockpit" id="adminPanel">
+        <section class="module">
+          <h3>传输</h3>
+          <div class="inline-fields">
+            <select id="transportMode" data-admin-only>
+              <option value="websocket">WebSocket</option>
+              <option value="rest">REST Polling</option>
+              <option value="long-poll">REST Long Poll</option>
+            </select>
+          </div>
+          <label class="slider-wrap" for="pollingIntervalRange">
+            <span>轮询间隔 <strong id="pollingIntervalValue">1200</strong> ms</span>
+            <input id="pollingIntervalRange" type="range" min="200" max="6000" step="100" value="1200" data-admin-only />
+          </label>
+        </section>
+
+        <section class="module">
+          <h3>同步</h3>
+          <div class="inline-fields">
+            <select id="syncStrategy" data-admin-only>
+              <option value="operation">Operation</option>
+              <option value="state">State</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="module">
+          <h3>冲突</h3>
+          <div class="inline-fields">
+            <select id="conflictStrategy" data-admin-only>
+              <option value="none">None</option>
+              <option value="lock">Lock</option>
+              <option value="ot">OT</option>
+              <option value="crdt">CRDT</option>
+            </select>
+          </div>
+          <div class="module-actions">
+            <button id="conflictSimulateBtn" class="accent-btn" type="button" data-admin-only>一键冲突</button>
+          </div>
+          <div class="module-actions">
+            <button id="lockAcquireBtn" class="ghost-btn" type="button">申请锁</button>
+            <button id="lockReleaseBtn" class="ghost-btn" type="button">释放锁</button>
+          </div>
+          <p id="lockStatusText" class="lock-text">锁：关闭</p>
+          <pre id="conflictProcessText" class="process-box">等待</pre>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <dialog id="adminDialog" class="admin-dialog">
+    <form id="adminLoginForm" method="dialog">
+      <h3>管理员登录</h3>
+      <label for="loginUsername">用户名</label>
+      <input id="loginUsername" type="text" required />
+      <label for="loginPassword">密码</label>
+      <input id="loginPassword" type="password" required />
+      <p id="loginError" class="login-error"></p>
+      <div class="dialog-actions">
+        <button id="cancelLoginBtn" class="ghost-btn" type="button">取消</button>
+        <button class="accent-btn" type="submit">登录</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/public/js/main.js"></script>
+</body>
+</html>
