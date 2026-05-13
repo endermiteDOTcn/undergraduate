@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TCP Congestion Lab | Audience</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="audience-page">
+    <main class="audience-shell">
+      <section class="phone-panel audience-card">
+        <div class="audience-topline">
+          <span class="signal-dot"></span>
+          <span id="connectionText">正在连接</span>
+          <a href="/admin/" class="admin-link">Admin</a>
+        </div>
+
+        <div class="audience-brand">
+          <p>TCP Congestion Lab</p>
+          <h1>发送一个很小的请求</h1>
+        </div>
+
+        <button class="send-button" id="sendButton" type="button" aria-label="Send Request">
+          <span class="send-rings"></span>
+          <span class="send-icon" aria-hidden="true">
+            <svg viewBox="0 0 80 80" role="img">
+              <path d="M11 40.5 67 14 44.5 68l-8-22.5L11 40.5Z" />
+              <path d="m36.5 45.5 12.5-13" />
+            </svg>
+          </span>
+        </button>
+
+        <div class="send-copy">
+          <strong>Send Request</strong>
+          <span>每次点击都会向大屏发送一个模拟 TCP 小请求</span>
+        </div>
+
+        <div class="bulk-controls">
+          <label for="deviceCount">模拟设备数</label>
+          <div class="bulk-row">
+            <input id="deviceCount" type="number" min="1" max="200" value="30" inputmode="numeric" />
+            <button id="burstButton" type="button">一键模拟</button>
+          </div>
+          <div class="reno-controls">
+            <button id="fastRetransmitDemoButton" type="button">模拟丢包 / 快速重传</button>
+          </div>
+        </div>
+
+        <div class="viewer-stats">
+          <div>
+            <span>我发送的请求</span>
+            <strong id="sentCount">0</strong>
+          </div>
+          <div>
+            <span>发送缓冲区</span>
+            <strong><span id="bufferCount">0</span> pending</strong>
+          </div>
+          <div>
+            <span>Sender cwnd</span>
+            <strong><span id="senderCwnd">1</span> MSS</strong>
+          </div>
+          <div>
+            <span>ssthresh</span>
+            <strong id="senderSsthresh">64</strong>
+          </div>
+          <div>
+            <span>phase</span>
+            <strong id="senderPhase">slow-start</strong>
+          </div>
+          <div>
+            <span>dup ACK</span>
+            <strong id="senderDupAck">0</strong>
+          </div>
+          <div>
+            <span>最近延迟</span>
+            <strong><span id="lastLatency">--</span> ms</strong>
+          </div>
+          <div>
+            <span>丢包</span>
+            <strong id="lostCount">0</strong>
+          </div>
+        </div>
+
+        <div class="reno-log" id="renoLog" aria-live="polite"></div>
+      </section>
+
+      <section class="audience-side">
+        <div class="side-panel">
+          <span class="panel-kicker">Live Room</span>
+          <strong id="activeViewers">0</strong>
+          <span>位观众在线</span>
+        </div>
+        <div class="side-panel">
+          <span class="panel-kicker">Queue Depth</span>
+          <strong><span id="queueDepth">0</span>/<span id="queueCapacity">40</span></strong>
+          <span>大屏正在放大显示拥塞</span>
+        </div>
+      </section>
+    </main>
+
+    <div id="toastHost" class="toast-host" aria-live="polite"></div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/audience.js"></script>
+  </body>
+</html>

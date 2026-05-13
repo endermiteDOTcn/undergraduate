@@ -1,0 +1,22 @@
+{
+  "name": "tcp-congestion-control-demo",
+  "version": "0.1.0",
+  "description": "Interactive TCP congestion control classroom demo with Socket.IO.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "tcp",
+    "congestion-control",
+    "socket.io",
+    "classroom-demo"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}

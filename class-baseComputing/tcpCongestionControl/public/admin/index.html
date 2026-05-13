@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TCP Congestion Lab | Admin Screen</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="admin-page">
+    <main id="loginView" class="login-shell">
+      <section class="login-panel">
+        <span class="panel-kicker">Admin Screen</span>
+        <h1>TCP Congestion Lab</h1>
+        <p>Enter the admin code to open the live congestion-control screen.</p>
+        <form id="loginForm" class="login-form">
+          <input id="adminCode" type="password" autocomplete="current-password" placeholder="Admin code" />
+          <button type="submit">Enter Screen</button>
+        </form>
+      </section>
+    </main>
+
+    <main id="adminView" class="dashboard-shell is-hidden">
+      <header class="dashboard-header">
+        <div>
+          <span class="panel-kicker">Admin Screen</span>
+          <h1>TCP Congestion Lab</h1>
+        </div>
+        <div class="header-actions">
+          <span class="live-pill"><span class="signal-dot"></span>Live <span id="simTime">00:00:00</span></span>
+          <button id="pauseButton" class="ghost-button" type="button">Pause</button>
+          <button id="resetButton" class="ghost-button danger" type="button">Reset</button>
+        </div>
+      </header>
+
+      <section class="metric-grid">
+        <article class="metric-card cyan">
+          <span>Live Requests</span>
+          <strong id="metricViewers">0</strong>
+          <small>Active Viewers</small>
+          <canvas id="sparkViewers" width="240" height="58"></canvas>
+        </article>
+        <article class="metric-card amber">
+          <span>Queue Depth</span>
+          <strong id="metricQueue">0</strong>
+          <small>packets waiting</small>
+          <canvas id="sparkQueue" width="240" height="58"></canvas>
+        </article>
+        <article class="metric-card lime">
+          <span>Latency</span>
+          <strong><span id="metricLatency">0</span><em>ms</em></strong>
+          <small>simulated average</small>
+          <canvas id="sparkLatency" width="240" height="58"></canvas>
+        </article>
+        <article class="metric-card coral">
+          <span>Packet Loss</span>
+          <strong><span id="metricLoss">0</span><em>%</em></strong>
+          <small>last few seconds</small>
+          <canvas id="sparkLoss" width="240" height="58"></canvas>
+        </article>
+      </section>
+
+      <section class="dashboard-main">
+        <aside class="left-rail">
+          <article class="rail-card">
+            <span class="panel-kicker">Requests / Second</span>
+            <strong id="metricRps">0</strong>
+            <span>req/s</span>
+          </article>
+          <article class="rail-card">
+            <span class="panel-kicker">Total Requests</span>
+            <strong id="metricTotal">0</strong>
+            <span>since start</span>
+          </article>
+          <article class="rail-card">
+            <span class="panel-kicker">Network Preset</span>
+            <select id="presetSelect">
+              <option value="moderate">Moderate Demo</option>
+              <option value="calm">Calm Link</option>
+              <option value="crowded">Crowded Hall</option>
+            </select>
+          </article>
+          <article class="rail-card">
+            <span class="panel-kicker">Congestion Control</span>
+            <select id="algorithmSelect">
+              <option value="demoDropTail">Demo Drop Tail</option>
+              <option value="tcpReno">TCP Reno</option>
+            </select>
+          </article>
+        </aside>
+
+        <section class="congestion-stage" aria-label="Congestion Visualization">
+          <div class="stage-label users-label">Users</div>
+          <div class="stage-label queue-label">Bottleneck / Queue</div>
+          <div class="stage-label destination-label">Destination</div>
+          <div class="pipeline">
+            <div class="portal portal-left"></div>
+            <div class="packet-lanes" id="inFlightLane"></div>
+            <div class="queue-tube">
+              <div class="queue-grid" id="queueGrid"></div>
+              <div class="tube-shine"></div>
+            </div>
+            <div class="packet-lanes delivered-lanes" id="deliveredLane"></div>
+            <div class="portal portal-right"></div>
+          </div>
+          <div class="capacity-row">
+            <span>Queue Capacity</span>
+            <div class="capacity-track"><div id="capacityFill"></div></div>
+            <strong><span id="capacityText">0</span>/<span id="capacityMax">40</span></strong>
+          </div>
+          <div class="legend-row">
+            <span><i class="legend cyan"></i>In Flight</span>
+            <span><i class="legend amber"></i>Queued</span>
+            <span><i class="legend lime"></i>Delivered</span>
+            <span><i class="legend coral"></i>Dropped</span>
+          </div>
+        </section>
+
+        <aside class="right-rail">
+          <article class="event-card">
+            <div class="card-title">Event Stream</div>
+            <div id="eventStream" class="event-stream"></div>
+          </article>
+          <article class="algorithm-card">
+            <div class="card-title">Algorithm State</div>
+            <div class="algorithm-dropzone">
+              <svg viewBox="0 0 120 90" aria-hidden="true">
+                <path d="M42 22 18 45l24 23M78 22l24 23-24 23M65 16 52 74" />
+              </svg>
+              <strong id="algorithmName">Demo Drop Tail</strong>
+              <span id="algorithmDescription">Drop in your TCP congestion control algorithm here.</span>
+            </div>
+            <div class="algorithm-stats">
+              <div><span>cwnd</span><strong id="metricCwnd">18</strong></div>
+              <div><span>ssthresh</span><strong id="metricSsthresh">-</strong></div>
+              <div><span>phase</span><strong id="metricPhase">baseline</strong></div>
+              <div><span>dup ACK</span><strong id="metricDupAck">0</strong></div>
+            </div>
+          </article>
+        </aside>
+      </section>
+    </main>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/admin.js"></script>
+  </body>
+</html>

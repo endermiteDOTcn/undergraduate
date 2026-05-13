@@ -8,7 +8,7 @@ import { Server } from 'socket.io';
 
 const PORT = Number(process.env.PORT || 4268);
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'endermite';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'drawboard-demo';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'JavaScript515114';
 const ADMIN_COOKIE_NAME = 'drawboard_admin_session';
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const MAX_STROKES = 5000;
