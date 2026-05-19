@@ -1,6 +1,7 @@
 const { getAlgorithm } = require("./congestionAlgorithms");
 
 function createCongestionSimulator({ onUpdate, onEvent }) {
+  const QUEUE_VISUAL_CELL_LIMIT = 40;
   const viewers = new Map();
   const queue = [];
   const inFlight = [];
@@ -221,7 +222,7 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
       congestionWindow: state.congestionWindow,
       inFlight: inFlight.slice(-bandwidthProfile.inFlightLimit).map(publicPacket),
       ackFlight: ackFlight.slice(-bandwidthProfile.ackLimit).map(publicPacket),
-      queued: queue.slice(0, Math.min(state.queueCapacity, bandwidthProfile.queueLimit)).map(publicPacket),
+      queued: queue.slice(0, Math.min(state.queueCapacity, QUEUE_VISUAL_CELL_LIMIT)).map(publicPacket),
       delivered: delivered.filter((packet) => now - packet.finishedAt < 2600).slice(-bandwidthProfile.deliveredLimit).map(publicPacket),
       dropped: dropped.slice(-bandwidthProfile.droppedLimit).map(publicPacket),
       events: events.slice(0, bandwidthProfile.eventLimit)

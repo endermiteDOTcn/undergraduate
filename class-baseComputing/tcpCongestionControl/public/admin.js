@@ -43,6 +43,9 @@ const metricSsthresh = qs("#metricSsthresh");
 const metricPhase = qs("#metricPhase");
 const metricDupAck = qs("#metricDupAck");
 
+const IN_FLIGHT_VISUAL_DURATION = 2600;
+const IN_FLIGHT_EXIT_GRACE = 180;
+
 const history = {
   viewers: [],
   queue: [],
@@ -53,6 +56,7 @@ const history = {
 const sparkCache = new Map();
 const eventRows = new Map();
 const queueCells = [];
+const inFlightAnimations = new Map();
 const deliveredAnimations = new Set();
 const ackAnimations = new Set();
 const eventBuffer = [];
@@ -60,6 +64,8 @@ const eventBuffer = [];
 let storedAdminCode = sessionStorage.getItem("tcp-admin-code") || "";
 let authed = Boolean(storedAdminCode);
 let latestSnapshot = null;
+let inFlightLaneCursor = 0;
+let inFlightFrame = null;
 let deliveredLaneCursor = 0;
 let ackLaneCursor = 0;
 
@@ -131,21 +137,77 @@ function packetNode(packet, tone) {
   return node;
 }
 
-function syncPacketLane(container, packets, tone, delayStep) {
+function clearInFlightLane() {
+  if (inFlightFrame) {
+    cancelAnimationFrame(inFlightFrame);
+    inFlightFrame = null;
+  }
+  inFlightAnimations.clear();
+  inFlightLane.replaceChildren();
+  inFlightLaneCursor = 0;
+}
+
+function startInFlightLoop() {
+  if (inFlightFrame) return;
+
+  const tick = () => {
+    const now = performance.now();
+    const travelDistance = inFlightLane.clientWidth + 156;
+
+    for (const [packetId, record] of inFlightAnimations) {
+      if (record.expiresAt && now >= record.expiresAt) {
+        record.node.remove();
+        inFlightAnimations.delete(packetId);
+        continue;
+      }
+
+      const elapsed = Math.max(0, now - record.startedAt);
+      const progress = Math.min(1, elapsed / IN_FLIGHT_VISUAL_DURATION);
+      const x = -78 + travelDistance * 0.92 * progress;
+      const opacity = progress < 0.12 ? progress / 0.12 : 1;
+      record.node.style.opacity = String(Math.min(1, opacity));
+      record.node.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0) scale(1)`;
+    }
+
+    if (inFlightAnimations.size) {
+      inFlightFrame = requestAnimationFrame(tick);
+    } else {
+      inFlightFrame = null;
+    }
+  };
+
+  inFlightFrame = requestAnimationFrame(tick);
+}
+
+function syncInFlightLane(packets) {
   const packetIds = new Set(packets.map((packet) => String(packet.id)));
-  [...container.children].forEach((node) => {
-    if (!packetIds.has(node.dataset.packetId)) node.remove();
+  const now = performance.now();
+
+  for (const [packetId, record] of inFlightAnimations) {
+    if (!packetIds.has(packetId)) {
+      record.expiresAt ||= Math.max(record.startedAt + IN_FLIGHT_VISUAL_DURATION, now + IN_FLIGHT_EXIT_GRACE);
+    }
+  }
+
+  packets.forEach((packet) => {
+    const packetId = String(packet.id);
+    const existing = inFlightAnimations.get(packetId);
+    if (existing) {
+      existing.expiresAt = null;
+      return;
+    }
+
+    const node = packetNode(packet, "cyan");
+    node.classList.add("in-flight-packet");
+    node.style.setProperty("--lane", String(inFlightLaneCursor % 5));
+    inFlightLaneCursor += 1;
+    inFlightLane.appendChild(node);
+
+    const record = { node, startedAt: performance.now(), expiresAt: null };
+    inFlightAnimations.set(packetId, record);
   });
 
-  packets.forEach((packet, index) => {
-    let node = container.querySelector(`[data-packet-id="${packet.id}"]`);
-    if (!node) {
-      node = packetNode(packet, tone);
-      node.style.setProperty("--delay", `${(index * delayStep).toFixed(2)}s`);
-      container.appendChild(node);
-    }
-    setStyleProperty(node, "--lane", String(index % 5));
-  });
+  startInFlightLoop();
 }
 
 function spawnDeliveredPacket(event) {
@@ -280,7 +342,7 @@ function syncQueueGrid(snapshot) {
 function renderQueue(snapshot) {
   syncQueueGrid(snapshot);
 
-  syncPacketLane(inFlightLane, snapshot.inFlight.slice(-8), "cyan", -0.22);
+  syncInFlightLane(snapshot.inFlight.slice(-8));
 
   setText(capacityText, snapshot.queueDepth);
   setText(capacityMax, snapshot.queueCapacity);
@@ -429,6 +491,7 @@ pauseButton.addEventListener("click", () => {
 });
 
 resetButton.addEventListener("click", () => {
+  clearInFlightLane();
   deliveredLane.replaceChildren();
   ackLane.replaceChildren();
   deliveredAnimations.clear();
@@ -449,6 +512,7 @@ walkthroughButton.addEventListener("click", () => {
   const script = latestSnapshot?.classroomScript || {};
   const shouldStart = !script.active || script.status === "complete";
   if (shouldStart) {
+    clearInFlightLane();
     deliveredLane.replaceChildren();
     ackLane.replaceChildren();
     deliveredAnimations.clear();
@@ -481,6 +545,7 @@ socket.on("simulation:event", (event) => {
     eventBuffer.splice(0, eventBuffer.length);
     eventRows.clear();
     eventStream.replaceChildren();
+    clearInFlightLane();
     deliveredLane.replaceChildren();
     ackLane.replaceChildren();
     deliveredAnimations.clear();

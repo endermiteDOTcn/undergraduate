@@ -616,7 +616,7 @@ button {
   position: absolute;
   inset: 85px 36px 138px;
   display: grid;
-  grid-template-columns: 1fr 42px minmax(270px, 42%) 1fr 42px;
+  grid-template-columns: 42px minmax(0, 1fr) minmax(270px, 42%) minmax(0, 1fr) 42px;
   align-items: center;
 }
 
@@ -682,6 +682,11 @@ button {
   animation: none;
 }
 
+#inFlightLane::before,
+#inFlightLane::after {
+  animation: none;
+}
+
 .delivered-lanes {
   isolation: isolate;
   pointer-events: none;
@@ -713,6 +718,7 @@ button {
 .packet strong,
 .queue-cell strong {
   font-size: 0.72rem;
+  overflow-wrap: anywhere;
 }
 
 .packet.lime {
@@ -721,6 +727,13 @@ button {
 
 .packet.pink {
   color: var(--pink);
+}
+
+.packet-lanes .in-flight-packet {
+  animation: none;
+  left: 0;
+  transform: translate3d(-78px, 0, 0);
+  will-change: opacity, transform;
 }
 
 .ack-lane .packet {
@@ -771,9 +784,9 @@ button {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(5, minmax(48px, 1fr));
-  gap: 10px;
-  padding: 34px 28px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 28px 18px;
 }
 
 .queue-cell {
