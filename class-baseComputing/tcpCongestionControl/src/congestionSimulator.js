@@ -4,6 +4,7 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
   const viewers = new Map();
   const queue = [];
   const inFlight = [];
+  const ackFlight = [];
   const delivered = [];
   const dropped = [];
   const events = [];
@@ -19,12 +20,23 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     propagationDelay: 850,
     baseLatency: 110,
     jitter: 90,
-    algorithmId: "demoDropTail",
+    algorithmId: "tcpReno",
     congestionWindow: 18,
-    presetName: "Moderate Demo"
+    presetName: "Moderate Demo",
+    bandwidthMode: "smooth"
   };
 
   let algorithmRuntime = null;
+  const classroomPackets = new Map();
+
+  const classroomScript = {
+    active: false,
+    stepIndex: 0,
+    totalSteps: 7,
+    title: "Ready",
+    detail: "Start the Reno walkthrough when the class is ready.",
+    status: "idle"
+  };
 
   const presets = {
     calm: {
@@ -53,6 +65,39 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     }
   };
 
+  const bandwidthProfiles = {
+    low: {
+      id: "low",
+      name: "Low Bandwidth",
+      eventLimit: 18,
+      inFlightLimit: 8,
+      ackLimit: 6,
+      queueLimit: 20,
+      deliveredLimit: 4,
+      droppedLimit: 4
+    },
+    smooth: {
+      id: "smooth",
+      name: "Smooth",
+      eventLimit: 48,
+      inFlightLimit: 12,
+      ackLimit: 8,
+      queueLimit: 32,
+      deliveredLimit: 7,
+      droppedLimit: 7
+    },
+    high: {
+      id: "high",
+      name: "High Precision",
+      eventLimit: 100,
+      inFlightLimit: 18,
+      ackLimit: 12,
+      queueLimit: 40,
+      deliveredLimit: 10,
+      droppedLimit: 10
+    }
+  };
+
   function currentAlgorithm() {
     return getAlgorithm(state.algorithmId);
   }
@@ -65,6 +110,10 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
   function publicAlgorithmState() {
     const algorithm = currentAlgorithm();
     return typeof algorithm.publicState === "function" ? algorithm.publicState(algorithmRuntime) : null;
+  }
+
+  function currentBandwidthProfile() {
+    return bandwidthProfiles[state.bandwidthMode] || bandwidthProfiles.smooth;
   }
 
   function syncCongestionWindow() {
@@ -92,6 +141,7 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     }
 
     while (delivered.length > 14) delivered.shift();
+    while (ackFlight.length > 18) ackFlight.shift();
     while (dropped.length > 14) dropped.shift();
     while (events.length > 120) events.shift();
   }
@@ -100,12 +150,14 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     return {
       id: packet.id,
       shortId: `#${packet.id}`,
+      displayId: packet.label || `#${packet.id}`,
       viewerId: packet.viewerId,
       viewerName: viewers.get(packet.viewerId)?.name || "Audience",
       createdAt: packet.createdAt,
       queuedAt: packet.queuedAt,
       finishedAt: packet.finishedAt || null,
       status: packet.status,
+      kind: packet.kind || "data",
       size: packet.size,
       label: packet.label || "",
       latency: packet.latency || null
@@ -119,6 +171,7 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
       message,
       requestId: packet?.id || null,
       shortId: packet?.id ? `#${packet.id}` : "",
+      displayId: packet?.label || (packet?.id ? `#${packet.id}` : ""),
       viewerId: packet?.viewerId || null,
       viewerName: packet?.viewerId ? viewers.get(packet.viewerId)?.name || "Audience" : "",
       latency: packet?.latency || null,
@@ -133,6 +186,7 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     const now = Date.now();
     const algorithm = currentAlgorithm();
     const algorithmMetrics = publicAlgorithmState();
+    const bandwidthProfile = currentBandwidthProfile();
     const recentDelivered = delivered.filter((packet) => now - packet.finishedAt < 8000);
     const recentDropped = dropped.filter((packet) => now - packet.finishedAt < 8000);
     const recentFinished = recentDelivered.concat(recentDropped);
@@ -156,17 +210,21 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
       packetLoss,
       linkCapacity: state.linkCapacity,
       propagationDelay: state.propagationDelay,
+      bandwidthMode: state.bandwidthMode,
+      bandwidthProfile,
+      classroomScript: { ...classroomScript },
       algorithm,
       algorithmState: algorithmMetrics,
       ssthresh: algorithmMetrics?.ssthresh || null,
       congestionPhase: algorithmMetrics?.phase || "",
       duplicateAckCount: algorithmMetrics?.duplicateAckCount || 0,
       congestionWindow: state.congestionWindow,
-      inFlight: inFlight.slice(-18).map(publicPacket),
-      queued: queue.slice(0, state.queueCapacity).map(publicPacket),
-      delivered: delivered.filter((packet) => now - packet.finishedAt < 2600).slice(-10).map(publicPacket),
-      dropped: dropped.slice(-10).map(publicPacket),
-      events: events.slice(0, 100)
+      inFlight: inFlight.slice(-bandwidthProfile.inFlightLimit).map(publicPacket),
+      ackFlight: ackFlight.slice(-bandwidthProfile.ackLimit).map(publicPacket),
+      queued: queue.slice(0, Math.min(state.queueCapacity, bandwidthProfile.queueLimit)).map(publicPacket),
+      delivered: delivered.filter((packet) => now - packet.finishedAt < 2600).slice(-bandwidthProfile.deliveredLimit).map(publicPacket),
+      dropped: dropped.slice(-bandwidthProfile.droppedLimit).map(publicPacket),
+      events: events.slice(0, bandwidthProfile.eventLimit)
     };
   }
 
@@ -212,11 +270,96 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     broadcast();
   }
 
+  function removePacketFromCollections(packet) {
+    [inFlight, ackFlight, queue, delivered, dropped].forEach((collection) => {
+      const index = collection.findIndex((item) => item.id === packet.id);
+      if (index >= 0) collection.splice(index, 1);
+    });
+  }
+
+  function pushAckFlight(sourcePacket, label, message) {
+    const ack = {
+      id: `ack-${sourcePacket.id}-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      viewerId: sourcePacket.viewerId || null,
+      size: 1,
+      label,
+      createdAt: Date.now(),
+      status: "ack",
+      kind: "ack",
+      sourcePacketId: sourcePacket.id,
+      sourceShortId: `#${sourcePacket.id}`
+    };
+    ackFlight.push(ack);
+    pushEvent("ack", message || `${label} returns to sender`, ack);
+    setTimeout(() => {
+      const index = ackFlight.findIndex((item) => item.id === ack.id);
+      if (index >= 0) {
+        ackFlight.splice(index, 1);
+        broadcast();
+      }
+    }, Math.max(1700, state.propagationDelay * 1.2));
+  }
+
+  function createClassroomPacket(key, label) {
+    const existing = classroomPackets.get(key);
+    if (existing) return existing;
+    const packet = {
+      id: ++state.nextRequestId,
+      viewerId: null,
+      size: 1,
+      label,
+      createdAt: Date.now(),
+      status: "demo",
+      classroom: true,
+      holdInQueue: true
+    };
+    classroomPackets.set(key, packet);
+    return packet;
+  }
+
+  function putClassroomInFlight(packet, message) {
+    removePacketFromCollections(packet);
+    packet.status = "in-flight";
+    packet.createdAt = Date.now();
+    packet.finishedAt = null;
+    packet.latency = null;
+    inFlight.push(packet);
+    pushEvent("req", message, packet);
+  }
+
+  function queueClassroomPacket(packet, message) {
+    removePacketFromCollections(packet);
+    packet.status = "queued";
+    packet.queuedAt = Date.now();
+    packet.finishedAt = null;
+    packet.holdInQueue = true;
+    queue.push(packet);
+    pushEvent("queued", message, packet);
+  }
+
+  function deliverClassroomPacket(packet, message) {
+    removePacketFromCollections(packet);
+    packet.status = "delivered";
+    packet.finishedAt = Date.now();
+    packet.latency = Math.round(state.baseLatency + state.propagationDelay * 0.12);
+    delivered.push(packet);
+    pushEvent("delivered", message, packet);
+    pushAckFlight(packet, `ACK ${packet.label}`, `ACK for ${packet.label} returns to users.`);
+  }
+
+  function dropClassroomPacket(packet, message) {
+    removePacketFromCollections(packet);
+    packet.status = "dropped";
+    packet.finishedAt = Date.now();
+    dropped.push(packet);
+    pushEvent("dropped", message, packet);
+  }
+
   function simulateRenoFastRetransmit(viewerId) {
     const viewer = viewers.get(viewerId);
     const packet = {
       id: ++state.nextRequestId,
-      viewerId,
+      viewerId: viewerId || null,
       size: 1,
       label: "reno-demo-M3",
       createdAt: Date.now(),
@@ -388,6 +531,7 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     }
 
     pushEvent("delivered", `Delivered in ${latency}ms`, packet);
+    pushAckFlight(packet, `ACK ${packet.id}`, `ACK for #${packet.id} returns to sender.`);
     applyAlgorithmEffects(
       typeof currentAlgorithm().onPacketAcked === "function"
         ? currentAlgorithm().onPacketAcked({ packet, algorithmState: algorithmRuntime, state: snapshot() })
@@ -400,7 +544,8 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     if (state.paused) return;
     const budget = Math.max(1, Math.round(state.linkCapacity / 3));
     for (let i = 0; i < budget; i += 1) {
-      const packet = queue.shift();
+      const packetIndex = queue.findIndex((item) => !item.holdInQueue);
+      const packet = packetIndex >= 0 ? queue.splice(packetIndex, 1)[0] : null;
       if (!packet) break;
       setTimeout(() => completePacket(packet), state.propagationDelay * 0.24 + Math.random() * 220);
     }
@@ -411,6 +556,7 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
   function reset() {
     queue.splice(0, queue.length);
     inFlight.splice(0, inFlight.length);
+    ackFlight.splice(0, ackFlight.length);
     delivered.splice(0, delivered.length);
     dropped.splice(0, dropped.length);
     events.splice(0, events.length);
@@ -418,6 +564,14 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     state.totalRequests = 0;
     state.requestsInWindow = [];
     state.nextRequestId = 4800;
+    classroomPackets.clear();
+    Object.assign(classroomScript, {
+      active: false,
+      stepIndex: 0,
+      title: "Ready",
+      detail: "Start the Reno walkthrough when the class is ready.",
+      status: "idle"
+    });
     resetAlgorithmRuntime();
     for (const viewer of viewers.values()) {
       viewer.sent = 0;
@@ -427,6 +581,136 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     }
     pushEvent("reset", "Simulation reset");
     broadcast();
+  }
+
+  function updateClassroomStep(title, detail, status = "running") {
+    classroomScript.title = title;
+    classroomScript.detail = detail;
+    classroomScript.status = status;
+    pushEvent("lesson", `${title}: ${detail}`);
+    broadcast();
+  }
+
+  function startClassroomWalkthrough() {
+    reset();
+    state.paused = false;
+    state.algorithmId = "tcpReno";
+    Object.assign(state, presets.moderate);
+    resetAlgorithmRuntime();
+    Object.assign(classroomScript, {
+      active: true,
+      stepIndex: 0,
+      totalSteps: 7,
+      title: "Ready",
+      detail: "Click Next Step to begin slow start.",
+      status: "running"
+    });
+    pushEvent("lesson", "Walkthrough ready: advance one step at a time.");
+    pushEvent("algorithm", `Algorithm selected: ${currentAlgorithm().name}`);
+    pushEvent("preset", `Network preset: ${state.presetName}`);
+    broadcast();
+  }
+
+  function advanceClassroomWalkthrough() {
+    if (!classroomScript.active) {
+      startClassroomWalkthrough();
+      return;
+    }
+
+    const packetM1 = createClassroomPacket("m1", "M1");
+    const packetM2 = createClassroomPacket("m2", "M2");
+    const packetM3 = createClassroomPacket("m3", "M3");
+    const packetM3Rtx = createClassroomPacket("m3-rtx", "M3 RTX");
+    const startCwnd = Math.max(12, Math.round(Number(state.congestionWindow || 12)));
+    const nextSsthresh = Math.max(2, Math.floor(startCwnd / 2));
+    const steps = [
+      () => {
+        setRenoRuntime({
+          cwnd: 1,
+          ssthresh: algorithmRuntime?.ssthresh || 64,
+          phase: "slow-start",
+          duplicateAckCount: 0,
+          duplicateAckFor: 0
+        });
+        putClassroomInFlight(packetM1, "M1 leaves the sender and enters the link.");
+        updateClassroomStep("1/7 Slow Start", "M1 is visible in-flight; cwnd starts at 1 MSS.");
+      },
+      () => {
+        setRenoRuntime({
+          cwnd: 8,
+          phase: "slow-start",
+          duplicateAckCount: 0
+        });
+        queueClassroomPacket(packetM1, "M1 reaches the bottleneck queue.");
+        putClassroomInFlight(packetM2, "M2 leaves the sender as ACK clocking opens the window.");
+        updateClassroomStep("2/7 ACK Clocking", "M1 enters the queue, and M2 can now move in-flight.");
+      },
+      () => {
+        setRenoRuntime({
+          cwnd: 12,
+          ssthresh: 12,
+          phase: "congestion-avoidance",
+          duplicateAckCount: 0
+        });
+        deliverClassroomPacket(packetM1, "M1 is delivered; the queue releases one packet.");
+        queueClassroomPacket(packetM2, "M2 reaches the bottleneck queue.");
+        putClassroomInFlight(packetM3, "M3 is sent while Reno enters congestion avoidance.");
+        updateClassroomStep("3/7 Congestion Avoidance", "M1 is delivered, M2 waits in queue, and M3 is in-flight.");
+      },
+      () => {
+        setRenoRuntime({
+          cwnd: startCwnd,
+          ssthresh: algorithmRuntime?.ssthresh || 64,
+          phase: "congestion-avoidance",
+          duplicateAckCount: 0,
+          duplicateAckFor: 2
+        });
+        dropClassroomPacket(packetM3, "M3 is dropped before reaching the queue.");
+        pushEvent("loss", "M3 is lost; receiver keeps ACKing M2.", packetM3);
+        updateClassroomStep("4/7 Loss Signal", "M3 disappears before the queue, so the receiver repeats ACK M2.");
+      },
+      () => {
+        setRenoRuntime({ duplicateAckCount: 1, duplicateAckFor: 2 });
+        deliverClassroomPacket(packetM2, "M2 is delivered; the receiver still cannot ACK past missing M3.");
+        pushAckFlight(packetM3, "ACK M2", "Duplicate ACK M2 returns to users (1/3).");
+        pushEvent("dup-ack", "Duplicate ACK for M2 (1/3)", packetM3);
+        updateClassroomStep("5/7 Duplicate ACKs", "M2 is delivered, but missing M3 keeps the ACK stuck at M2.");
+      },
+      () => {
+        setRenoRuntime({ duplicateAckCount: 2, duplicateAckFor: 2 });
+        pushAckFlight(packetM3, "ACK M2", "Duplicate ACK M2 returns to users (2/3).");
+        pushEvent("dup-ack", "Duplicate ACK for M2 (2/3)", packetM3);
+        updateClassroomStep("6/7 Waiting for Proof", "Reno waits for three duplicate ACKs before fast retransmit.");
+      },
+      () => {
+        setRenoRuntime({
+          ssthresh: nextSsthresh,
+          cwnd: nextSsthresh + 3,
+          phase: "fast-recovery",
+          duplicateAckCount: 3,
+          duplicateAckFor: 2,
+          retransmissions: (algorithmRuntime?.retransmissions || 0) + 1
+        });
+        putClassroomInFlight(packetM3Rtx, "Retransmitted M3 leaves the sender.");
+        queueClassroomPacket(packetM3Rtx, "Retransmitted M3 reaches the bottleneck queue.");
+        pushAckFlight(packetM3, "ACK M2", "Duplicate ACK M2 returns to users (3/3).");
+        pushEvent("dup-ack", "Duplicate ACK for M2 (3/3)", packetM3);
+        pushEvent("fast-retransmit", `Fast retransmit M3: ssthresh=${nextSsthresh}, cwnd=${nextSsthresh + 3}`, packetM3Rtx);
+        updateClassroomStep("7/7 Fast Retransmit", "A new M3 RTX packet appears and enters the queue.", "complete");
+      }
+    ];
+
+    const step = steps[classroomScript.stepIndex];
+    if (!step) {
+      startClassroomWalkthrough();
+      return;
+    }
+
+    classroomScript.stepIndex += 1;
+    step();
+    if (classroomScript.stepIndex >= steps.length) {
+      classroomScript.active = false;
+    }
   }
 
   function applyControl(action) {
@@ -441,10 +725,18 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
       Object.assign(state, preset);
       pushEvent("preset", `Network preset: ${state.presetName}`);
     }
-    if (type === "algorithm") {
-      state.algorithmId = String(action.value || "demoDropTail");
-      resetAlgorithmRuntime();
-      pushEvent("algorithm", `Algorithm selected: ${currentAlgorithm().name}`);
+    if (type === "bandwidth") {
+      const mode = bandwidthProfiles[action.value] ? String(action.value) : "smooth";
+      state.bandwidthMode = mode;
+      pushEvent("bandwidth", `Bandwidth mode: ${bandwidthProfiles[mode].name}`);
+    }
+    if (type === "walkthrough") {
+      startClassroomWalkthrough();
+      return;
+    }
+    if (type === "walkthrough-next") {
+      advanceClassroomWalkthrough();
+      return;
     }
     broadcast();
   }
@@ -460,6 +752,8 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     acceptRequest,
     applyControl,
     simulateRenoFastRetransmit,
+    startClassroomWalkthrough,
+    advanceClassroomWalkthrough,
     snapshot
   };
 }

@@ -1,34 +1,47 @@
-const socket = io();
+import {
+  createSocket,
+  formatDuration,
+  formatWindow,
+  qs,
+  setClassName,
+  setStyleProperty,
+  setText
+} from "./shared/ui.js";
 
-const loginView = document.querySelector("#loginView");
-const adminView = document.querySelector("#adminView");
-const loginForm = document.querySelector("#loginForm");
-const adminCode = document.querySelector("#adminCode");
-const pauseButton = document.querySelector("#pauseButton");
-const resetButton = document.querySelector("#resetButton");
-const presetSelect = document.querySelector("#presetSelect");
-const algorithmSelect = document.querySelector("#algorithmSelect");
+const socket = createSocket();
 
-const metricViewers = document.querySelector("#metricViewers");
-const metricQueue = document.querySelector("#metricQueue");
-const metricLatency = document.querySelector("#metricLatency");
-const metricLoss = document.querySelector("#metricLoss");
-const metricRps = document.querySelector("#metricRps");
-const metricTotal = document.querySelector("#metricTotal");
-const simTime = document.querySelector("#simTime");
-const eventStream = document.querySelector("#eventStream");
-const queueGrid = document.querySelector("#queueGrid");
-const inFlightLane = document.querySelector("#inFlightLane");
-const deliveredLane = document.querySelector("#deliveredLane");
-const capacityFill = document.querySelector("#capacityFill");
-const capacityText = document.querySelector("#capacityText");
-const capacityMax = document.querySelector("#capacityMax");
-const algorithmName = document.querySelector("#algorithmName");
-const algorithmDescription = document.querySelector("#algorithmDescription");
-const metricCwnd = document.querySelector("#metricCwnd");
-const metricSsthresh = document.querySelector("#metricSsthresh");
-const metricPhase = document.querySelector("#metricPhase");
-const metricDupAck = document.querySelector("#metricDupAck");
+const loginView = qs("#loginView");
+const adminView = qs("#adminView");
+const loginForm = qs("#loginForm");
+const adminCode = qs("#adminCode");
+const pauseButton = qs("#pauseButton");
+const resetButton = qs("#resetButton");
+const presetSelect = qs("#presetSelect");
+const bandwidthSelect = qs("#bandwidthSelect");
+const walkthroughButton = qs("#walkthroughButton");
+const walkthroughProgress = qs("#walkthroughProgress");
+
+const metricViewers = qs("#metricViewers");
+const metricQueue = qs("#metricQueue");
+const metricLatency = qs("#metricLatency");
+const metricLoss = qs("#metricLoss");
+const metricRps = qs("#metricRps");
+const metricTotal = qs("#metricTotal");
+const simTime = qs("#simTime");
+const eventStream = qs("#eventStream");
+const queueGrid = qs("#queueGrid");
+const inFlightLane = qs("#inFlightLane");
+const ackLane = qs("#ackLane");
+const deliveredLane = qs("#deliveredLane");
+const capacityFill = qs("#capacityFill");
+const capacityText = qs("#capacityText");
+const capacityMax = qs("#capacityMax");
+const algorithmName = qs("#algorithmName");
+const algorithmDescription = qs("#algorithmDescription");
+const metricCwnd = qs("#metricCwnd");
+const metricSsthresh = qs("#metricSsthresh");
+const metricPhase = qs("#metricPhase");
+const metricDupAck = qs("#metricDupAck");
 
 const history = {
   viewers: [],
@@ -37,17 +50,18 @@ const history = {
   loss: []
 };
 
-const textCache = new WeakMap();
 const sparkCache = new Map();
 const eventRows = new Map();
 const queueCells = [];
 const deliveredAnimations = new Set();
+const ackAnimations = new Set();
 const eventBuffer = [];
 
 let storedAdminCode = sessionStorage.getItem("tcp-admin-code") || "";
 let authed = Boolean(storedAdminCode);
 let latestSnapshot = null;
 let deliveredLaneCursor = 0;
+let ackLaneCursor = 0;
 
 function mergeEvents(incomingEvents = []) {
   const byId = new Map(eventBuffer.map((event) => [event.id, event]));
@@ -64,42 +78,14 @@ function mergeEvents(incomingEvents = []) {
   return eventBuffer;
 }
 
-function formatDuration(startedAt) {
-  const seconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-  const h = String(Math.floor(seconds / 3600)).padStart(2, "0");
-  const m = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
-  const s = String(seconds % 60).padStart(2, "0");
-  return `${h}:${m}:${s}`;
-}
-
 function enterAdmin(snapshot) {
   loginView.classList.add("is-hidden");
   adminView.classList.remove("is-hidden");
   if (snapshot) render(snapshot);
 }
 
-function setText(node, value) {
-  const text = String(value);
-  if (textCache.get(node) === text) return false;
-  node.textContent = text;
-  textCache.set(node, text);
-  return true;
-}
-
-function setClassName(node, value) {
-  if (node.className === value) return false;
-  node.className = value;
-  return true;
-}
-
-function setStyleProperty(node, property, value) {
-  if (node.style.getPropertyValue(property) === value) return false;
-  node.style.setProperty(property, value);
-  return true;
-}
-
 function drawSpark(canvasId, values, color) {
-  const canvas = document.querySelector(canvasId);
+  const canvas = qs(canvasId);
   const signature = values.join(",");
   if (sparkCache.get(canvasId) === signature) return;
   sparkCache.set(canvasId, signature);
@@ -141,7 +127,7 @@ function packetNode(packet, tone) {
   const node = document.createElement("div");
   node.className = `packet ${tone}`;
   node.dataset.packetId = String(packet.id);
-  node.innerHTML = `<span>REQ</span><strong>${packet.shortId}</strong>`;
+  node.innerHTML = `<span>${packet.kind === "ack" ? "ACK" : "REQ"}</span><strong>${packet.displayId || packet.shortId}</strong>`;
   return node;
 }
 
@@ -169,7 +155,8 @@ function spawnDeliveredPacket(event) {
   const node = packetNode(
     {
       id: event.requestId,
-      shortId: event.shortId || `#${event.requestId}`
+      shortId: event.shortId || `#${event.requestId}`,
+      displayId: event.displayId
     },
     "lime"
   );
@@ -198,6 +185,47 @@ function spawnDeliveredPacket(event) {
     .catch(() => {})
     .finally(() => {
       deliveredAnimations.delete(event.requestId);
+      node.remove();
+    });
+}
+
+function spawnAckPacket(event) {
+  if (!event.id || ackAnimations.has(event.id)) return;
+  ackAnimations.add(event.id);
+
+  const node = packetNode(
+    {
+      id: event.id,
+      displayId: event.displayId || "ACK",
+      kind: "ack"
+    },
+    "pink"
+  );
+  node.classList.add("ack-packet");
+  node.style.setProperty("--lane", String(ackLaneCursor % 4));
+  ackLaneCursor += 1;
+
+  ackLane.appendChild(node);
+
+  const travelDistance = ackLane.clientWidth + 190;
+  const animation = node.animate(
+    [
+      { opacity: 0, transform: "translate3d(96px, 0, 0) scale(0.96)" },
+      { opacity: 1, offset: 0.14, transform: "translate3d(-10px, 0, 0) scale(1)" },
+      { opacity: 1, offset: 0.76, transform: `translate3d(-${travelDistance * 0.76}px, 0, 0) scale(1)` },
+      { opacity: 0, transform: `translate3d(-${travelDistance}px, 0, 0) scale(1)` }
+    ],
+    {
+      duration: 2100,
+      easing: "cubic-bezier(0.18, 0.76, 0.24, 1)",
+      fill: "forwards"
+    }
+  );
+
+  animation.finished
+    .catch(() => {})
+    .finally(() => {
+      ackAnimations.delete(event.id);
       node.remove();
     });
 }
@@ -242,7 +270,7 @@ function syncQueueGrid(snapshot) {
       cell.dataset.state = nextState;
       setClassName(cell, nextClass);
       setText(cell.querySelector("span"), packet ? "REQ" : index === cells - 1 ? "?" : "");
-      setText(cell.querySelector("strong"), packet ? packet.shortId : "");
+      setText(cell.querySelector("strong"), packet ? packet.displayId || packet.shortId : "");
     } else if (cell.className !== nextClass) {
       setClassName(cell, nextClass);
     }
@@ -277,7 +305,10 @@ function updateEventRow(row, event) {
     "dup-ack": "DUP-ACK",
     "fast-retransmit": "FAST-RTX",
     "fast-recovery": "FAST-REC",
-    retransmit: "RTX"
+    retransmit: "RTX",
+    bandwidth: "BANDWIDTH",
+    lesson: "LESSON",
+    ack: "ACK"
   };
   const time = new Date(event.time).toLocaleTimeString("zh-CN", {
     hour12: false,
@@ -286,7 +317,7 @@ function updateEventRow(row, event) {
   });
   setText(row.children[0], time);
   setText(row.children[1], typeLabels[event.type] || event.type.toUpperCase());
-  setText(row.children[2], event.requestId ? `#${event.requestId}` : "");
+  setText(row.children[2], event.displayId || (event.requestId ? `#${event.requestId}` : ""));
   setText(row.children[3], event.message);
 }
 
@@ -326,7 +357,21 @@ function renderLiveEvent(event) {
   eventStream.scrollTop = 0;
 }
 
+function renderClassroomScript(script = {}) {
+  const stepIndex = Number(script.stepIndex || 0);
+  const totalSteps = Number(script.totalSteps || 7);
+  const isComplete = script.status === "complete";
+  const isActive = Boolean(script.active);
+  const progress = isComplete ? `${totalSteps}/${totalSteps}` : `${stepIndex}/${totalSteps}`;
+
+  setText(walkthroughProgress, isComplete ? "Walkthrough complete" : `Step ${progress}`);
+  setText(walkthroughButton, isComplete ? "Restart Walkthrough" : isActive ? "Next Step" : "Start Walkthrough");
+}
+
 function render(snapshot) {
+  if (!snapshot.algorithm && latestSnapshot) {
+    snapshot = { ...latestSnapshot, ...snapshot, events: snapshot.events || latestSnapshot.events || [] };
+  }
   snapshot.events = mergeEvents(snapshot.events || []);
   latestSnapshot = snapshot;
   const algorithmState = snapshot.algorithmState || {};
@@ -334,19 +379,20 @@ function render(snapshot) {
   setText(metricQueue, snapshot.queueDepth);
   setText(metricLatency, snapshot.latency);
   setText(metricLoss, snapshot.packetLoss);
-  setText(metricRps, snapshot.requestsPerSecond);
-  setText(metricTotal, snapshot.totalRequests.toLocaleString("en-US"));
+  setText(metricRps, snapshot.requestsPerSecond ?? 0);
+  setText(metricTotal, Number(snapshot.totalRequests || 0).toLocaleString("en-US"));
   setText(simTime, formatDuration(snapshot.startedAt));
   setText(pauseButton, snapshot.paused ? "Resume" : "Pause");
   setText(algorithmName, snapshot.algorithm.name);
   setText(algorithmDescription, snapshot.algorithm.description);
-  setText(metricCwnd, Number(snapshot.congestionWindow || algorithmState.cwnd || 0).toFixed(2).replace(/\.00$/, ""));
+  setText(metricCwnd, formatWindow(snapshot.congestionWindow || algorithmState.cwnd || 0));
   setText(metricSsthresh, algorithmState.ssthresh || "-");
   setText(metricPhase, algorithmState.phase || "baseline");
   setText(metricDupAck, algorithmState.duplicateAckCount || 0);
+  renderClassroomScript(snapshot.classroomScript);
 
-  if (algorithmSelect.value !== snapshot.algorithm.id) {
-    algorithmSelect.value = snapshot.algorithm.id;
+  if (bandwidthSelect.value !== snapshot.bandwidthMode) {
+    bandwidthSelect.value = snapshot.bandwidthMode || "smooth";
   }
 
   pushHistory("viewers", snapshot.activeViewers);
@@ -384,7 +430,9 @@ pauseButton.addEventListener("click", () => {
 
 resetButton.addEventListener("click", () => {
   deliveredLane.replaceChildren();
+  ackLane.replaceChildren();
   deliveredAnimations.clear();
+  ackAnimations.clear();
   eventBuffer.splice(0, eventBuffer.length);
   socket.emit("admin:control", { type: "reset" });
 });
@@ -393,8 +441,21 @@ presetSelect.addEventListener("change", () => {
   socket.emit("admin:control", { type: "preset", value: presetSelect.value });
 });
 
-algorithmSelect.addEventListener("change", () => {
-  socket.emit("admin:control", { type: "algorithm", value: algorithmSelect.value });
+bandwidthSelect.addEventListener("change", () => {
+  socket.emit("admin:control", { type: "bandwidth", value: bandwidthSelect.value });
+});
+
+walkthroughButton.addEventListener("click", () => {
+  const script = latestSnapshot?.classroomScript || {};
+  const shouldStart = !script.active || script.status === "complete";
+  if (shouldStart) {
+    deliveredLane.replaceChildren();
+    ackLane.replaceChildren();
+    deliveredAnimations.clear();
+    ackAnimations.clear();
+    eventBuffer.splice(0, eventBuffer.length);
+  }
+  socket.emit("admin:control", { type: shouldStart ? "walkthrough" : "walkthrough-next" });
 });
 
 socket.on("connect", () => {
@@ -415,12 +476,15 @@ socket.on("simulation:event", (event) => {
   if (adminView.classList.contains("is-hidden")) return;
   renderLiveEvent(event);
   if (event.type === "delivered") spawnDeliveredPacket(event);
+  if (event.type === "ack") spawnAckPacket(event);
   if (event.type === "reset") {
     eventBuffer.splice(0, eventBuffer.length);
     eventRows.clear();
     eventStream.replaceChildren();
     deliveredLane.replaceChildren();
+    ackLane.replaceChildren();
     deliveredAnimations.clear();
+    ackAnimations.clear();
   }
 });
 

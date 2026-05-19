@@ -10,6 +10,7 @@
   --lime: #65a85c;
   --amber: #d99a18;
   --coral: #e45f72;
+  --pink: #d9468f;
   --shadow: 0 24px 70px rgba(60, 102, 126, 0.16);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -405,6 +406,16 @@ button {
   outline: none;
 }
 
+.script-button {
+  min-height: 46px;
+  border: 1px solid rgba(101, 168, 92, 0.34);
+  border-radius: 8px;
+  background: rgba(101, 168, 92, 0.12);
+  color: #3f7f3a;
+  font-weight: 900;
+  padding: 0 14px;
+}
+
 .login-form button,
 .ghost-button {
   min-height: 48px;
@@ -533,7 +544,7 @@ button {
 
 .dashboard-main {
   display: grid;
-  grid-template-columns: 240px minmax(520px, 1fr) 330px;
+  grid-template-columns: 240px minmax(0, 1fr) minmax(280px, 330px);
   gap: 14px;
   min-height: 620px;
 }
@@ -543,6 +554,7 @@ button {
   display: grid;
   gap: 14px;
   align-content: start;
+  min-width: 0;
 }
 
 .rail-card {
@@ -606,6 +618,25 @@ button {
   display: grid;
   grid-template-columns: 1fr 42px minmax(270px, 42%) 1fr 42px;
   align-items: center;
+}
+
+.ack-lane {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ack-lane::before {
+  content: "";
+  position: absolute;
+  left: 11%;
+  right: 11%;
+  top: 22%;
+  height: 2px;
+  background: linear-gradient(270deg, transparent, rgba(217, 70, 143, 0.68), transparent);
+  box-shadow: 0 54px 0 rgba(217, 70, 143, 0.18);
 }
 
 .portal {
@@ -686,6 +717,24 @@ button {
 
 .packet.lime {
   color: var(--lime);
+}
+
+.packet.pink {
+  color: var(--pink);
+}
+
+.ack-lane .packet {
+  top: calc(12% + var(--lane) * 14%);
+  right: -92px;
+  left: auto;
+  width: 88px;
+  animation: none;
+  box-shadow: 0 0 22px rgba(217, 70, 143, 0.72);
+  will-change: opacity, transform;
+}
+
+.ack-lane .ack-packet {
+  transform: translate3d(96px, 0, 0);
 }
 
 .delivered-lanes .packet {
@@ -819,10 +868,16 @@ button {
   color: var(--coral);
 }
 
+.legend.pink {
+  color: var(--pink);
+}
+
 .event-card,
 .algorithm-card {
   border-radius: 8px;
   padding: 18px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .event-card {
@@ -837,19 +892,26 @@ button {
 }
 
 .event-stream {
-  display: grid;
-  gap: 9px;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   max-height: 322px;
+  overflow-x: auto;
   overflow-y: auto;
   padding-right: 6px;
+  padding-bottom: 8px;
 }
 
 .event-row {
   display: grid;
-  grid-template-columns: 62px 78px 58px 1fr;
+  grid-template-columns: 62px 112px 58px max-content;
   align-items: center;
   gap: 8px;
+  width: max-content;
+  min-width: 620px;
   min-height: 34px;
+  margin-bottom: 9px;
   color: var(--muted);
   font-size: 0.78rem;
   animation: eventIn 260ms ease-out both;
@@ -884,15 +946,27 @@ button {
   color: var(--amber);
 }
 
+.event-row.bandwidth strong {
+  color: var(--cyan);
+}
+
+.event-row.lesson strong {
+  color: var(--lime);
+}
+
+.event-row.ack strong {
+  color: var(--pink);
+}
+
 .event-row p {
   margin: 0;
   color: #355164;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
 }
 
 .algorithm-dropzone {
+  min-width: 0;
   min-height: 210px;
   display: grid;
   place-items: center;
@@ -916,6 +990,12 @@ button {
 
 .algorithm-dropzone strong {
   color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.algorithm-dropzone span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .algorithm-stats {
@@ -926,6 +1006,7 @@ button {
 }
 
 .algorithm-stats div {
+  min-width: 0;
   min-height: 62px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -1101,7 +1182,8 @@ button {
   }
 
   .portal,
-  .packet-lanes {
+  .packet-lanes,
+  .ack-lane {
     display: none;
   }
 
@@ -1130,7 +1212,8 @@ button {
   }
 
   .event-row {
-    grid-template-columns: 56px 70px 48px 1fr;
+    grid-template-columns: 56px 100px 48px max-content;
+    min-width: 600px;
   }
 }
 

@@ -80,11 +80,17 @@
             </select>
           </article>
           <article class="rail-card">
-            <span class="panel-kicker">Congestion Control</span>
-            <select id="algorithmSelect">
-              <option value="demoDropTail">Demo Drop Tail</option>
-              <option value="tcpReno">TCP Reno</option>
+            <span class="panel-kicker">Bandwidth Mode</span>
+            <select id="bandwidthSelect">
+              <option value="smooth">Smooth</option>
+              <option value="low">Low Bandwidth</option>
+              <option value="high">High Precision</option>
             </select>
+          </article>
+          <article class="rail-card">
+            <span class="panel-kicker">Classroom Script</span>
+            <button id="walkthroughButton" class="script-button" type="button">Start Walkthrough</button>
+            <span id="walkthroughProgress">Reno step demo</span>
           </article>
         </aside>
 
@@ -94,6 +100,7 @@
           <div class="stage-label destination-label">Destination</div>
           <div class="pipeline">
             <div class="portal portal-left"></div>
+            <div class="ack-lane" id="ackLane"></div>
             <div class="packet-lanes" id="inFlightLane"></div>
             <div class="queue-tube">
               <div class="queue-grid" id="queueGrid"></div>
@@ -111,6 +118,7 @@
             <span><i class="legend cyan"></i>In Flight</span>
             <span><i class="legend amber"></i>Queued</span>
             <span><i class="legend lime"></i>Delivered</span>
+            <span><i class="legend pink"></i>ACK</span>
             <span><i class="legend coral"></i>Dropped</span>
           </div>
         </section>
@@ -126,8 +134,8 @@
               <svg viewBox="0 0 120 90" aria-hidden="true">
                 <path d="M42 22 18 45l24 23M78 22l24 23-24 23M65 16 52 74" />
               </svg>
-              <strong id="algorithmName">Demo Drop Tail</strong>
-              <span id="algorithmDescription">Drop in your TCP congestion control algorithm here.</span>
+              <strong id="algorithmName">TCP Reno</strong>
+              <span id="algorithmDescription">Slow start, congestion avoidance, fast retransmit, and fast recovery.</span>
             </div>
             <div class="algorithm-stats">
               <div><span>cwnd</span><strong id="metricCwnd">18</strong></div>
@@ -141,6 +149,6 @@
     </main>
 
     <script src="/socket.io/socket.io.js"></script>
-    <script src="/admin.js"></script>
+    <script type="module" src="/admin.js"></script>
   </body>
 </html>

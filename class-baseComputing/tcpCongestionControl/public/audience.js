@@ -1,23 +1,25 @@
-const socket = io();
+import { clampNumber, createSocket, formatWindow, qs } from "./shared/ui.js";
 
-const sendButton = document.querySelector("#sendButton");
-const burstButton = document.querySelector("#burstButton");
-const fastRetransmitDemoButton = document.querySelector("#fastRetransmitDemoButton");
-const deviceCountInput = document.querySelector("#deviceCount");
-const connectionText = document.querySelector("#connectionText");
-const sentCount = document.querySelector("#sentCount");
-const bufferCount = document.querySelector("#bufferCount");
-const senderCwnd = document.querySelector("#senderCwnd");
-const senderSsthresh = document.querySelector("#senderSsthresh");
-const senderPhase = document.querySelector("#senderPhase");
-const senderDupAck = document.querySelector("#senderDupAck");
-const lastLatency = document.querySelector("#lastLatency");
-const lostCount = document.querySelector("#lostCount");
-const activeViewers = document.querySelector("#activeViewers");
-const queueDepth = document.querySelector("#queueDepth");
-const queueCapacity = document.querySelector("#queueCapacity");
-const toastHost = document.querySelector("#toastHost");
-const renoLog = document.querySelector("#renoLog");
+const socket = createSocket();
+
+const sendButton = qs("#sendButton");
+const burstButton = qs("#burstButton");
+const fastRetransmitDemoButton = qs("#fastRetransmitDemoButton");
+const deviceCountInput = qs("#deviceCount");
+const connectionText = qs("#connectionText");
+const sentCount = qs("#sentCount");
+const bufferCount = qs("#bufferCount");
+const senderCwnd = qs("#senderCwnd");
+const senderSsthresh = qs("#senderSsthresh");
+const senderPhase = qs("#senderPhase");
+const senderDupAck = qs("#senderDupAck");
+const lastLatency = qs("#lastLatency");
+const lostCount = qs("#lostCount");
+const activeViewers = qs("#activeViewers");
+const queueDepth = qs("#queueDepth");
+const queueCapacity = qs("#queueCapacity");
+const toastHost = qs("#toastHost");
+const renoLog = qs("#renoLog");
 
 const viewer = {
   sent: 0,
@@ -73,7 +75,7 @@ function clearDemoTimer() {
 function renderViewer() {
   sentCount.textContent = viewer.sent;
   bufferCount.textContent = senderBuffer.length;
-  senderCwnd.textContent = senderControl.cwnd.toFixed(2).replace(/\.00$/, "");
+  senderCwnd.textContent = formatWindow(senderControl.cwnd);
   senderSsthresh.textContent = senderControl.ssthresh;
   senderPhase.textContent = senderControl.phase;
   senderDupAck.textContent = senderControl.duplicateAckCount;
@@ -84,7 +86,7 @@ function renderViewer() {
 }
 
 function clampDeviceCount(value) {
-  return Math.max(1, Math.min(200, Number(value || 1)));
+  return clampNumber(value, 1, 200, 1);
 }
 
 function playSendMotion() {
@@ -132,7 +134,11 @@ function getDrainDelay() {
   return Math.max(MIN_DRAIN_DELAY, Math.ceil((senderCount / linkBudget) * 18));
 }
 
-function scheduleDrain(delay = 0) {
+function scheduleDrain(delay = 0, options = {}) {
+  if (options.force && drainTimer) {
+    clearTimeout(drainTimer);
+    drainTimer = null;
+  }
   if (drainTimer) return;
   drainTimer = setTimeout(() => {
     drainTimer = null;
@@ -140,12 +146,17 @@ function scheduleDrain(delay = 0) {
   }, delay);
 }
 
+function triggerDrainNow() {
+  nextDrainAt = 0;
+  scheduleDrain(0, { force: true });
+}
+
 function markRequestFinished(requestId) {
   if (!outstandingRequests.has(requestId)) return;
   clearTimeout(outstandingRequests.get(requestId));
   outstandingRequests.delete(requestId);
   clientInFlight = Math.max(0, clientInFlight - 1);
-  scheduleDrain(0);
+  triggerDrainNow();
   renderViewer();
 }
 
@@ -166,7 +177,7 @@ function onSenderAck() {
       addRenoLog(`Slow start hits ssthresh=${senderControl.ssthresh}; enter congestion avoidance`);
     } else if (senderControl.roundAckCount >= senderControl.roundAckTarget) {
       addRenoLog(
-        `RTT ${senderControl.round}: ${senderControl.roundAckTarget} ACKs, cwnd ${senderControl.roundStartCwnd.toFixed(2).replace(/\.00$/, "")} -> ${senderControl.cwnd.toFixed(2).replace(/\.00$/, "")}`
+        `RTT ${senderControl.round}: ${senderControl.roundAckTarget} ACKs, cwnd ${formatWindow(senderControl.roundStartCwnd)} -> ${formatWindow(senderControl.cwnd)}`
       );
       senderControl.round += 1;
       resetSlowStartRound();
@@ -175,10 +186,10 @@ function onSenderAck() {
     senderControl.phase = "congestion-avoidance";
     senderControl.cwnd += 1 / Math.max(1, senderControl.cwnd);
     if (Math.floor(before) !== Math.floor(senderControl.cwnd)) {
-      addRenoLog(`Congestion avoidance: cwnd ${before.toFixed(2).replace(/\.00$/, "")} -> ${senderControl.cwnd.toFixed(2).replace(/\.00$/, "")}`);
+      addRenoLog(`Congestion avoidance: cwnd ${formatWindow(before)} -> ${formatWindow(senderControl.cwnd)}`);
     }
   }
-  scheduleDrain(0);
+  triggerDrainNow();
   renderViewer();
 }
 
@@ -189,7 +200,7 @@ function onSenderLoss() {
   senderControl.duplicateAckCount = 0;
   resetSlowStartRound();
   addRenoLog(`Loss signal: ssthresh=${senderControl.ssthresh}, cwnd=${senderControl.cwnd}`);
-  scheduleDrain(getDrainDelay());
+  triggerDrainNow();
   renderViewer();
 }
 
@@ -222,7 +233,7 @@ function onRecoveryAck(ackedSeq) {
   senderControl.duplicateAckFor = ackedSeq;
   resetSlowStartRound();
   addRenoLog(`New ACK for M${ackedSeq}: cwnd=ssthresh=${senderControl.ssthresh}; enter congestion avoidance`);
-  scheduleDrain(0);
+  triggerDrainNow();
   renderViewer();
 }
 
@@ -249,7 +260,7 @@ function sendBufferedRequest(item) {
         outstandingRequests.delete(result.requestId);
         clientInFlight = Math.max(0, clientInFlight - 1);
         onSenderLoss();
-        scheduleDrain(0);
+        triggerDrainNow();
         renderViewer();
       }, Math.max(12000, Number(latestSnapshot?.propagationDelay || 1000) * 8));
       outstandingRequests.set(result.requestId, timeout);
