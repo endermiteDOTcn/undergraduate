@@ -5,6 +5,7 @@
 当前版本重点演示：
 
 - 瓶颈队列如何积压、出队和丢包
+- 主动队列管理 AQM/RED 如何在队列满之前按概率 ECN 标记
 - TCP Reno 的 slow start、congestion avoidance、fast retransmit、fast recovery
 - 观众端 sender buffer 如何受 `cwnd` 限制
 - 弱带宽服务器下的 Socket.IO 降流量传输策略
@@ -120,7 +121,7 @@ $env:ADMIN_CODE="your-code"; npm start
 - 观众端只接收极简快照，用于更新基础状态和 sender pacing
 - `simulation:event` 不再广播给所有人：
   - 管理员端接收所有事件
-  - 观众端只接收和自己有关的 delivered/dropped 事件，以及全局 reset
+  - 观众端只接收和自己有关的 delivered/dropped/ECN 标记事件，以及全局 reset
 - 使用 `volatile.emit` 发送周期性快照，弱网下允许丢弃旧 UI 帧，避免消息堆积
 
 相关环境变量：
@@ -385,6 +386,9 @@ phase = congestion-avoidance
 - `queued`
 - `delivered`
 - `dropped`
+- `aqm`
+- `aqm-mark`
+- `ecn`
 - `loss`
 - `dup-ack`
 - `ack`
@@ -457,6 +461,7 @@ socket.emit("admin:control", { type: "pause", value: true });
 socket.emit("admin:control", { type: "reset" });
 socket.emit("admin:control", { type: "preset", value: "crowded" });
 socket.emit("admin:control", { type: "bandwidth", value: "low" });
+socket.emit("admin:control", { type: "aqm", value: true });
 socket.emit("admin:control", { type: "walkthrough" });
 ```
 
@@ -480,6 +485,7 @@ socket.emit("reno:demo", { type: "fast-retransmit" });
 - 总请求数
 - 网络预设选择
 - 带宽模式选择：`Low Bandwidth` / `Smooth` / `High Precision`
+- AQM/RED 开关：默认关闭，开启后 RED 使用 ECN 标记而不是早期丢包
 - 课堂脚本：手动单步推进 Reno walkthrough，并驱动中间演示区的数据包进入 in-flight、queue、delivered、ACK 返回和 retransmit 动画
 - in-flight 数据包动画
 - 瓶颈队列网格
@@ -490,6 +496,19 @@ socket.emit("reno:demo", { type: "fast-retransmit" });
   - `ssthresh`
   - `phase`
   - `dup ACK`
+- AQM/RED 状态：
+  - `avg_len`
+  - `min_th`
+  - `max_th`
+  - `max_p`
+  - `Pb`
+  - `Pa`
+  - `count`
+  - marks/forced marks/forced drops
+
+RED 使用课堂演示版实时队列长度作为 `avg_len`，按截图中的公式计算基础概率 `Pb` 和最终概率 `Pa`。当队列长度小于 `min_th` 时直接入队；大于等于 `max_th` 且队列仍有空间时强制 ECN 标记；位于两个阈值之间时按 `Pa` 随机 ECN 标记。被标记的数据包仍会入队并送达，ACK 返回时携带 ECN Echo，发送端降低 `cwnd` 但不把它计为丢包，也不需要重传。只有队列真的满了才会实际 drop。
+
+为了避免被标记的数据包长时间排队后才把拥塞信号带回发送端，当前实现单独维护 `ecn:signal` 控制通道。RED 决定标记第一个包时会立即向对应观众端发送 ECN 控制信号，发送端在这一轮拥塞中只降低一次窗口；后续仍在队列中的 ECN 标记包只用于可视化和统计，不会反复触发降速。队列长度回落到 `min_th` 以下后，下一次 RED 标记才会开启新的 ECN 轮次。
 
 Event Stream 是可滚动列表，最新事件位于最上方。管理员端维护本地事件缓冲，避免实时事件被稍旧的快照覆盖后“闪一下又消失”。
 

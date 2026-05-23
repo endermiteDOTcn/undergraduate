@@ -51,6 +51,7 @@ let clientInFlight = 0;
 let drainTimer = null;
 let nextDrainAt = 0;
 let demoTimer = null;
+let lastEcnEpoch = 0;
 
 function toast(message, tone = "cyan") {
   const item = document.createElement("div");
@@ -204,6 +205,20 @@ function onSenderLoss() {
   renderViewer();
 }
 
+function onSenderEcn(signal = {}) {
+  const ecnEpoch = Number(signal.ecnEpoch || 0);
+  if (ecnEpoch && ecnEpoch <= lastEcnEpoch) return;
+  if (ecnEpoch) lastEcnEpoch = ecnEpoch;
+  senderControl.ssthresh = Math.max(2, Math.floor(senderControl.cwnd / 2));
+  senderControl.cwnd = senderControl.ssthresh;
+  senderControl.phase = "congestion-avoidance";
+  senderControl.duplicateAckCount = 0;
+  resetSlowStartRound();
+  addRenoLog(`ECN signal: ssthresh=${senderControl.ssthresh}, cwnd=${senderControl.cwnd}; no retransmission needed`);
+  triggerDrainNow();
+  renderViewer();
+}
+
 function onDuplicateAck(ackFor) {
   senderControl.duplicateAckFor = ackFor;
   senderControl.duplicateAckCount += 1;
@@ -350,17 +365,16 @@ socket.on("simulation:event", (event) => {
 
   if (event.type === "delivered") {
     markRequestFinished(event.requestId);
-    onSenderAck();
     if (event.latency) {
       viewer.lastLatency = event.latency;
-      renderViewer();
-      return;
     }
 
     const match = String(event.message).match(/(\d+)ms/);
     if (match) {
       viewer.lastLatency = match[1];
     }
+
+    onSenderAck();
   }
 
   if (event.type === "dropped") {
@@ -372,10 +386,16 @@ socket.on("simulation:event", (event) => {
 
   if (event.type === "reset") {
     clearSenderQueue();
+    lastEcnEpoch = 0;
     resetSenderControl({ clearLog: true });
   }
 
   renderViewer();
+});
+
+socket.on("ecn:signal", (signal) => {
+  onSenderEcn(signal);
+  toast(`${signal.displayId || signal.shortId || "REQ"} 收到 ECN 控制信号，已降速一次`, "cyan");
 });
 
 sendButton.addEventListener("click", () => {

@@ -18,6 +18,8 @@ const pauseButton = qs("#pauseButton");
 const resetButton = qs("#resetButton");
 const presetSelect = qs("#presetSelect");
 const bandwidthSelect = qs("#bandwidthSelect");
+const aqmToggle = qs("#aqmToggle");
+const aqmToggleText = qs("#aqmToggleText");
 const walkthroughButton = qs("#walkthroughButton");
 const walkthroughProgress = qs("#walkthroughProgress");
 
@@ -42,6 +44,20 @@ const metricCwnd = qs("#metricCwnd");
 const metricSsthresh = qs("#metricSsthresh");
 const metricPhase = qs("#metricPhase");
 const metricDupAck = qs("#metricDupAck");
+const queuePolicyName = qs("#queuePolicyName");
+const queuePolicyDescription = qs("#queuePolicyDescription");
+const redAvgLen = qs("#redAvgLen");
+const redMinTh = qs("#redMinTh");
+const redMaxTh = qs("#redMaxTh");
+const redMaxP = qs("#redMaxP");
+const redPb = qs("#redPb");
+const redPa = qs("#redPa");
+const redCount = qs("#redCount");
+const redRoll = qs("#redRoll");
+const redMarks = qs("#redMarks");
+const redForcedMarks = qs("#redForcedMarks");
+const redEcnSignals = qs("#redEcnSignals");
+const redForcedDrops = qs("#redForcedDrops");
 
 const IN_FLIGHT_VISUAL_DURATION = 2600;
 const IN_FLIGHT_EXIT_GRACE = 180;
@@ -325,13 +341,13 @@ function syncQueueGrid(snapshot) {
     const packet = visible[index];
     const nextPacketId = packet ? String(packet.id) : "";
     const nextState = packet ? nextPacketId : index === cells - 1 ? "empty-marker" : "empty";
-    const nextClass = packet ? "queue-cell filled" : "queue-cell empty";
+    const nextClass = packet ? `queue-cell filled${packet.ecnMarked ? " marked" : ""}` : "queue-cell empty";
 
     if (cell.dataset.packetId !== nextPacketId || cell.dataset.state !== nextState) {
       cell.dataset.packetId = nextPacketId;
       cell.dataset.state = nextState;
       setClassName(cell, nextClass);
-      setText(cell.querySelector("span"), packet ? "REQ" : index === cells - 1 ? "?" : "");
+      setText(cell.querySelector("span"), packet ? (packet.ecnMarked ? "ECN" : "REQ") : index === cells - 1 ? "?" : "");
       setText(cell.querySelector("strong"), packet ? packet.displayId || packet.shortId : "");
     } else if (cell.className !== nextClass) {
       setClassName(cell, nextClass);
@@ -370,7 +386,10 @@ function updateEventRow(row, event) {
     retransmit: "RTX",
     bandwidth: "BANDWIDTH",
     lesson: "LESSON",
-    ack: "ACK"
+    ack: "ACK",
+    aqm: "AQM",
+    "aqm-mark": "MARK",
+    ecn: "ECN"
   };
   const time = new Date(event.time).toLocaleTimeString("zh-CN", {
     hour12: false,
@@ -430,6 +449,28 @@ function renderClassroomScript(script = {}) {
   setText(walkthroughButton, isComplete ? "Restart Walkthrough" : isActive ? "Next Step" : "Start Walkthrough");
 }
 
+function formatProbability(value) {
+  return `${Math.round(Number(value || 0) * 1000) / 10}%`;
+}
+
+function renderQueuePolicy(queuePolicy = {}) {
+  const red = queuePolicy.red || {};
+  setText(queuePolicyName, queuePolicy.name || "Drop Tail");
+  setText(queuePolicyDescription, queuePolicy.description || "Accept until the queue is full, then drop.");
+  setText(redAvgLen, red.averageQueueLength ?? 0);
+  setText(redMinTh, red.minThreshold ?? "-");
+  setText(redMaxTh, red.maxThreshold ?? "-");
+  setText(redMaxP, formatProbability(red.maxProbability));
+  setText(redPb, formatProbability(red.lastDropProbability));
+  setText(redPa, formatProbability(red.lastFinalProbability));
+  setText(redCount, red.count ?? 0);
+  setText(redRoll, red.lastRandomRoll === null || red.lastRandomRoll === undefined ? "-" : red.lastRandomRoll);
+  setText(redMarks, red.markedPackets ?? 0);
+  setText(redForcedMarks, red.forcedMarks ?? 0);
+  setText(redEcnSignals, red.ecnSignals ?? 0);
+  setText(redForcedDrops, red.forcedDrops ?? 0);
+}
+
 function render(snapshot) {
   if (!snapshot.algorithm && latestSnapshot) {
     snapshot = { ...latestSnapshot, ...snapshot, events: snapshot.events || latestSnapshot.events || [] };
@@ -452,9 +493,16 @@ function render(snapshot) {
   setText(metricPhase, algorithmState.phase || "baseline");
   setText(metricDupAck, algorithmState.duplicateAckCount || 0);
   renderClassroomScript(snapshot.classroomScript);
+  renderQueuePolicy(snapshot.queuePolicy);
 
   if (bandwidthSelect.value !== snapshot.bandwidthMode) {
     bandwidthSelect.value = snapshot.bandwidthMode || "smooth";
+  }
+
+  if (snapshot.queuePolicy) {
+    const enabled = snapshot.queuePolicy.id === "red";
+    aqmToggle.checked = enabled;
+    setText(aqmToggleText, enabled ? "On: RED marks with ECN" : "Off by default");
   }
 
   pushHistory("viewers", snapshot.activeViewers);
@@ -506,6 +554,10 @@ presetSelect.addEventListener("change", () => {
 
 bandwidthSelect.addEventListener("change", () => {
   socket.emit("admin:control", { type: "bandwidth", value: bandwidthSelect.value });
+});
+
+aqmToggle.addEventListener("change", () => {
+  socket.emit("admin:control", { type: "aqm", value: aqmToggle.checked });
 });
 
 walkthroughButton.addEventListener("click", () => {

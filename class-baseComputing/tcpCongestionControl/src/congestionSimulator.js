@@ -1,6 +1,6 @@
 const { getAlgorithm } = require("./congestionAlgorithms");
 
-function createCongestionSimulator({ onUpdate, onEvent }) {
+function createCongestionSimulator({ onUpdate, onEvent, onEcnSignal }) {
   const QUEUE_VISUAL_CELL_LIMIT = 40;
   const viewers = new Map();
   const queue = [];
@@ -22,9 +22,24 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     baseLatency: 110,
     jitter: 90,
     algorithmId: "tcpReno",
+    queuePolicy: "dropTail",
     congestionWindow: 18,
     presetName: "Moderate Demo",
-    bandwidthMode: "smooth"
+    bandwidthMode: "smooth",
+    red: {
+      maxProbability: 0.2,
+      count: 0,
+      averageQueueLength: 0,
+      lastDropProbability: 0,
+      lastFinalProbability: 0,
+      lastRandomRoll: null,
+      markedPackets: 0,
+      forcedMarks: 0,
+      forcedDrops: 0,
+      ecnSignalActive: false,
+      ecnEpoch: 0,
+      ecnSignals: 0
+    }
   };
 
   let algorithmRuntime = null;
@@ -117,6 +132,156 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     return bandwidthProfiles[state.bandwidthMode] || bandwidthProfiles.smooth;
   }
 
+  function roundMetric(value) {
+    return Math.round(value * 1000) / 1000;
+  }
+
+  function redThresholds() {
+    const minThreshold = Math.max(3, Math.round(state.queueCapacity * 0.35));
+    const maxThreshold = Math.max(minThreshold + 1, Math.round(state.queueCapacity * 0.75));
+    return { minThreshold, maxThreshold };
+  }
+
+  function resetRedRuntime() {
+    Object.assign(state.red, {
+      count: 0,
+      averageQueueLength: 0,
+      lastDropProbability: 0,
+      lastFinalProbability: 0,
+      lastRandomRoll: null,
+      markedPackets: 0,
+      forcedMarks: 0,
+      forcedDrops: 0,
+      ecnSignalActive: false,
+      ecnEpoch: 0,
+      ecnSignals: 0
+    });
+  }
+
+  function publicQueuePolicyState() {
+    const { minThreshold, maxThreshold } = redThresholds();
+    return {
+      id: state.queuePolicy,
+      name: state.queuePolicy === "red" ? "AQM RED" : "Drop Tail",
+      description:
+        state.queuePolicy === "red"
+          ? "Random Early Detection marks packets with ECN before the bottleneck queue is full."
+          : "AQM/RED is off. Drop Tail accepts until the queue is full, then drops.",
+      red: {
+        minThreshold,
+        maxThreshold,
+        maxProbability: state.red.maxProbability,
+        count: state.red.count,
+        averageQueueLength: roundMetric(state.red.averageQueueLength),
+        lastDropProbability: roundMetric(state.red.lastDropProbability),
+        lastFinalProbability: roundMetric(state.red.lastFinalProbability),
+        lastRandomRoll: state.red.lastRandomRoll === null ? null : roundMetric(state.red.lastRandomRoll),
+        markedPackets: state.red.markedPackets,
+        forcedMarks: state.red.forcedMarks,
+        forcedDrops: state.red.forcedDrops,
+        ecnSignalActive: state.red.ecnSignalActive,
+        ecnEpoch: state.red.ecnEpoch,
+        ecnSignals: state.red.ecnSignals
+      }
+    };
+  }
+
+  function refreshEcnSignalGate(queueLength = queue.length) {
+    const { minThreshold } = redThresholds();
+    if (queueLength < minThreshold) {
+      state.red.ecnSignalActive = false;
+    }
+  }
+
+  function decideRedAdmission() {
+    const queueLength = queue.length;
+    const { minThreshold, maxThreshold } = redThresholds();
+    const avgLength = queueLength;
+    const red = state.red;
+
+    red.averageQueueLength = avgLength;
+    refreshEcnSignalGate(queueLength);
+
+    if (queueLength >= state.queueCapacity) {
+      red.count = 0;
+      red.forcedDrops += 1;
+      red.lastDropProbability = 1;
+      red.lastFinalProbability = 1;
+      red.lastRandomRoll = null;
+      return {
+        action: "drop",
+        type: "forced",
+        message: `RED max/full drop: avg_len=${avgLength}, max_th=${maxThreshold}`
+      };
+    }
+
+    if (avgLength < minThreshold) {
+      red.count += 1;
+      red.lastDropProbability = 0;
+      red.lastFinalProbability = 0;
+      red.lastRandomRoll = null;
+      return { action: "queue" };
+    }
+
+    if (avgLength >= maxThreshold) {
+      red.count = 0;
+      red.forcedMarks += 1;
+      red.markedPackets += 1;
+      red.lastDropProbability = 1;
+      red.lastFinalProbability = 1;
+      red.lastRandomRoll = null;
+      return {
+        action: "mark",
+        type: "forced",
+        message: `RED ECN mark: avg_len=${avgLength}, max_th=${maxThreshold}`
+      };
+    }
+
+    const denominator = Math.max(1, maxThreshold - minThreshold);
+    const pb = red.maxProbability * ((avgLength - minThreshold) / denominator);
+    const paDenominator = 1 - red.count * pb;
+    const pa = paDenominator <= 0 ? 1 : Math.min(1, pb / paDenominator);
+    const roll = Math.random();
+
+    red.lastDropProbability = pb;
+    red.lastFinalProbability = pa;
+    red.lastRandomRoll = roll;
+
+    if (roll < pa) {
+      red.count = 0;
+      red.markedPackets += 1;
+      return {
+        action: "mark",
+        type: "early",
+        message: `RED ECN mark: avg_len=${avgLength}, Pb=${roundMetric(pb)}, Pa=${roundMetric(pa)}`
+      };
+    }
+
+    red.count += 1;
+    return { action: "queue" };
+  }
+
+  function decideQueueAdmission(packet) {
+    if (state.queuePolicy === "red") {
+      return decideRedAdmission(packet);
+    }
+
+    const algorithm = currentAlgorithm();
+    const decision = algorithm.decide({
+      queueLength: queue.length,
+      capacity: state.queueCapacity,
+      request: packet,
+      state: snapshot(),
+      algorithmState: algorithmRuntime
+    });
+
+    return {
+      action: decision === "drop" ? "drop" : "queue",
+      type: "tail",
+      message: "Queue full: packet dropped"
+    };
+  }
+
   function syncCongestionWindow() {
     const algorithm = currentAlgorithm();
     state.congestionWindow = algorithm.nextWindow({
@@ -161,7 +326,8 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
       kind: packet.kind || "data",
       size: packet.size,
       label: packet.label || "",
-      latency: packet.latency || null
+      latency: packet.latency || null,
+      ecnMarked: Boolean(packet.ecnMarked)
     };
   }
 
@@ -176,6 +342,8 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
       viewerId: packet?.viewerId || null,
       viewerName: packet?.viewerId ? viewers.get(packet.viewerId)?.name || "Audience" : "",
       latency: packet?.latency || null,
+      ecnMarked: Boolean(packet?.ecnMarked),
+      ecnEpoch: packet?.ecnEpoch || null,
       time: Date.now()
     };
     events.unshift(event);
@@ -213,6 +381,7 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
       propagationDelay: state.propagationDelay,
       bandwidthMode: state.bandwidthMode,
       bandwidthProfile,
+      queuePolicy: publicQueuePolicyState(),
       classroomScript: { ...classroomScript },
       algorithm,
       algorithmState: algorithmMetrics,
@@ -262,6 +431,46 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     }
 
     syncCongestionWindow();
+  }
+
+  function applyEcnCongestionSignal(packet) {
+    if (!algorithmRuntime) return;
+    algorithmRuntime.ssthresh = Math.max(2, Math.floor(algorithmRuntime.cwnd / 2));
+    algorithmRuntime.cwnd = Math.max(1, algorithmRuntime.ssthresh);
+    algorithmRuntime.phase = "congestion-avoidance";
+    algorithmRuntime.duplicateAckCount = 0;
+    algorithmRuntime.duplicateAckFor = packet.id;
+    algorithmRuntime.pendingLoss = null;
+    algorithmRuntime.recoveringSeq = null;
+    syncCongestionWindow();
+    pushEvent(
+      "ecn",
+      `Immediate ECN signal for #${packet.id}: ssthresh=${algorithmRuntime.ssthresh}, cwnd=${algorithmRuntime.cwnd}`,
+      packet
+    );
+  }
+
+  function sendEcnSignal(packet) {
+    if (state.red.ecnSignalActive) return;
+    state.red.ecnSignalActive = true;
+    state.red.ecnEpoch += 1;
+    state.red.ecnSignals += 1;
+    packet.ecnEpoch = state.red.ecnEpoch;
+    applyEcnCongestionSignal(packet);
+    if (typeof onEcnSignal === "function" && packet.viewerId) {
+      onEcnSignal({
+        id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        type: "ecn",
+        ecnEpoch: state.red.ecnEpoch,
+        requestId: packet.id,
+        shortId: `#${packet.id}`,
+        displayId: packet.label || `#${packet.id}`,
+        viewerId: packet.viewerId,
+        viewerName: viewers.get(packet.viewerId)?.name || "Audience",
+        message: `ECN signal for #${packet.id}: reduce cwnd once for this congestion episode`,
+        time: Date.now()
+      });
+    }
   }
 
   function setRenoRuntime(updates) {
@@ -483,32 +692,30 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
       const index = inFlight.findIndex((item) => item.id === packet.id);
       if (index >= 0) inFlight.splice(index, 1);
 
-      const algorithm = currentAlgorithm();
-      const decision = algorithm.decide({
-        queueLength: queue.length,
-        capacity: state.queueCapacity,
-        request: packet,
-        state: snapshot(),
-        algorithmState: algorithmRuntime
-      });
+      const admission = decideQueueAdmission(packet);
 
-      if (decision === "drop") {
+      if (admission.action === "drop") {
         packet.status = "dropped";
         packet.finishedAt = Date.now();
         dropped.push(packet);
         viewer.dropped += 1;
-        pushEvent("dropped", "Queue full: packet dropped", packet);
+        pushEvent("dropped", admission.message, packet);
         applyAlgorithmEffects(
-          typeof algorithm.onPacketDropped === "function"
-            ? algorithm.onPacketDropped({ packet, algorithmState: algorithmRuntime, state: snapshot() })
+          typeof currentAlgorithm().onPacketDropped === "function"
+            ? currentAlgorithm().onPacketDropped({ packet, algorithmState: algorithmRuntime, state: snapshot() })
             : null,
           packet
         );
       } else {
+        if (admission.action === "mark") {
+          packet.ecnMarked = true;
+          pushEvent("aqm-mark", admission.message, packet);
+          sendEcnSignal(packet);
+        }
         packet.status = "queued";
         packet.queuedAt = Date.now();
         queue.push(packet);
-        pushEvent("queued", `Queued at depth ${queue.length}`, packet);
+        pushEvent("queued", packet.ecnMarked ? `Queued with ECN mark at depth ${queue.length}` : `Queued at depth ${queue.length}`, packet);
       }
       broadcast();
     }, 180 + Math.random() * 280);
@@ -531,8 +738,12 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
       viewer.lastLatency = latency;
     }
 
-    pushEvent("delivered", `Delivered in ${latency}ms`, packet);
-    pushAckFlight(packet, `ACK ${packet.id}`, `ACK for #${packet.id} returns to sender.`);
+    pushEvent("delivered", packet.ecnMarked ? `Delivered with ECN mark in ${latency}ms` : `Delivered in ${latency}ms`, packet);
+    pushAckFlight(
+      packet,
+      packet.ecnMarked ? `ECE ${packet.id}` : `ACK ${packet.id}`,
+      packet.ecnMarked ? `ECE marker for #${packet.id} returns; control signal already sent.` : `ACK for #${packet.id} returns to sender.`
+    );
     applyAlgorithmEffects(
       typeof currentAlgorithm().onPacketAcked === "function"
         ? currentAlgorithm().onPacketAcked({ packet, algorithmState: algorithmRuntime, state: snapshot() })
@@ -551,6 +762,7 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
       setTimeout(() => completePacket(packet), state.propagationDelay * 0.24 + Math.random() * 220);
     }
     syncCongestionWindow();
+    refreshEcnSignalGate();
     broadcast();
   }
 
@@ -566,6 +778,7 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
     state.requestsInWindow = [];
     state.nextRequestId = 4800;
     classroomPackets.clear();
+    resetRedRuntime();
     Object.assign(classroomScript, {
       active: false,
       stepIndex: 0,
@@ -730,6 +943,17 @@ function createCongestionSimulator({ onUpdate, onEvent }) {
       const mode = bandwidthProfiles[action.value] ? String(action.value) : "smooth";
       state.bandwidthMode = mode;
       pushEvent("bandwidth", `Bandwidth mode: ${bandwidthProfiles[mode].name}`);
+    }
+    if (type === "queue-policy") {
+      const policy = action.value === "red" ? "red" : "dropTail";
+      state.queuePolicy = policy;
+      resetRedRuntime();
+      pushEvent("aqm", `Queue policy: ${publicQueuePolicyState().name}`);
+    }
+    if (type === "aqm") {
+      state.queuePolicy = action.value ? "red" : "dropTail";
+      resetRedRuntime();
+      pushEvent("aqm", `AQM/RED ${state.queuePolicy === "red" ? "enabled" : "disabled"}`);
     }
     if (type === "walkthrough") {
       startClassroomWalkthrough();

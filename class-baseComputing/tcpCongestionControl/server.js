@@ -74,9 +74,16 @@ function broadcastEvent(event) {
   }
 }
 
+function sendEcnSignal(signal) {
+  if (signal.viewerId) {
+    io.to(signal.viewerId).emit("ecn:signal", signal);
+  }
+}
+
 const simulator = createCongestionSimulator({
   onUpdate: scheduleSnapshotBroadcast,
-  onEvent: broadcastEvent
+  onEvent: broadcastEvent,
+  onEcnSignal: sendEcnSignal
 });
 
 app.use(express.static(path.join(__dirname, "public")));

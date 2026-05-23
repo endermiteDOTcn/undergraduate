@@ -88,6 +88,17 @@
             </select>
           </article>
           <article class="rail-card">
+            <span class="panel-kicker">AQM / RED</span>
+            <label class="toggle-row" for="aqmToggle">
+              <input id="aqmToggle" type="checkbox" />
+              <span class="toggle-switch" aria-hidden="true"></span>
+              <span>
+                <strong>RED + ECN</strong>
+                <small id="aqmToggleText">Off by default</small>
+              </span>
+            </label>
+          </article>
+          <article class="rail-card">
             <span class="panel-kicker">Classroom Script</span>
             <button id="walkthroughButton" class="script-button" type="button">Start Walkthrough</button>
             <span id="walkthroughProgress">Reno step demo</span>
@@ -142,6 +153,31 @@
               <div><span>ssthresh</span><strong id="metricSsthresh">-</strong></div>
               <div><span>phase</span><strong id="metricPhase">baseline</strong></div>
               <div><span>dup ACK</span><strong id="metricDupAck">0</strong></div>
+            </div>
+          </article>
+          <article class="aqm-card">
+            <div class="card-title">AQM / RED</div>
+            <div class="aqm-summary">
+              <strong id="queuePolicyName">Drop Tail</strong>
+              <span id="queuePolicyDescription">AQM/RED is off. Drop Tail accepts until the queue is full, then drops.</span>
+            </div>
+            <div class="red-formula">
+              <span>Pb = maxp x (avg_len - minth) / (maxth - minth)</span>
+              <span>Pa = Pb / (1 - count x Pb)</span>
+            </div>
+            <div class="red-stats">
+              <div><span>avg_len</span><strong id="redAvgLen">0</strong></div>
+              <div><span>min_th</span><strong id="redMinTh">-</strong></div>
+              <div><span>max_th</span><strong id="redMaxTh">-</strong></div>
+              <div><span>max_p</span><strong id="redMaxP">-</strong></div>
+              <div><span>Pb</span><strong id="redPb">0</strong></div>
+              <div><span>Pa</span><strong id="redPa">0</strong></div>
+              <div><span>count</span><strong id="redCount">0</strong></div>
+              <div><span>roll</span><strong id="redRoll">-</strong></div>
+              <div><span>marks</span><strong id="redMarks">0</strong></div>
+              <div><span>forced mark</span><strong id="redForcedMarks">0</strong></div>
+              <div><span>ecn signals</span><strong id="redEcnSignals">0</strong></div>
+              <div><span>forced</span><strong id="redForcedDrops">0</strong></div>
             </div>
           </article>
         </aside>
